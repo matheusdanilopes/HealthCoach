@@ -74,6 +74,8 @@ const SPEED_RANGE: Record<string, [number, number]> = {
   caminhada: [2, 8],
   corrida: [5, 22],
   ciclismo: [5, 45],
+  'natação': [0.8, 6],
+  remo: [4, 22],
 };
 
 /** Velocidade plausível para a modalidade? null quando não há faixa de referência. */
@@ -84,24 +86,93 @@ export function speedIsPlausible(workoutType: string, speed: number): boolean | 
 }
 
 /**
- * MET pelo ritmo, equações metabólicas do ACSM em terreno plano:
- * caminhada VO2 = 0,1 × v + 3,5; corrida VO2 = 0,2 × v + 3,5 (v em m/min).
+ * MET pelo ritmo, equações metabólicas do ACSM:
+ * caminhada VO2 = 0,1 × v + 1,8 × v × inclinação + 3,5;
+ * corrida   VO2 = 0,2 × v + 0,9 × v × inclinação + 3,5 (v em m/min).
  */
-export function acsmMet(workoutType: string, speed: number): number | null {
+export function acsmMet(workoutType: string, speed: number, inclinePct = 0): number | null {
   const mPerMin = (speed * 1000) / 60;
+  const grade = Math.min(Math.max(inclinePct, 0), 25) / 100;
   let vo2: number;
-  if (workoutType === 'caminhada' && speed >= 2.5 && speed <= 7.5) vo2 = 0.1 * mPerMin + 3.5;
-  else if (workoutType === 'corrida' && speed >= 6 && speed <= 22) vo2 = 0.2 * mPerMin + 3.5;
+  if (workoutType === 'caminhada' && speed >= 2.5 && speed <= 7.5) vo2 = 0.1 * mPerMin + 1.8 * mPerMin * grade + 3.5;
+  else if (workoutType === 'corrida' && speed >= 6 && speed <= 22) vo2 = 0.2 * mPerMin + 0.9 * mPerMin * grade + 3.5;
   else return null;
   return Math.round((vo2 / 3.5) * 10) / 10;
 }
 
+/** Ciclismo na rua pela velocidade média (Compendium, conservador). */
+export function cyclingMet(speed: number): number | null {
+  if (!(speed > 0)) return null;
+  if (speed < 16) return 4.0;
+  if (speed < 19) return 6.8;
+  if (speed < 22) return 8.0;
+  if (speed < 25) return 10.0;
+  return 12.0;
+}
+
+/** Natação pelo ritmo (min/100 m) e estilo (Compendium, conservador). */
+export function swimMet(stroke: string | undefined, speed: number): number | null {
+  if (!(speed > 0)) return null;
+  const pace100 = 6 / speed;
+  if (stroke === 'costas') return pace100 > 2.75 ? 4.8 : 7.0;
+  if (stroke === 'peito') return pace100 > 3 ? 5.3 : 7.5;
+  // crawl, misto ou não informado
+  if (pace100 > 3) return 5.8;
+  if (pace100 > 2.25) return 7.0;
+  if (pace100 > 1.75) return 8.3;
+  return 9.8;
+}
+
+/** Remo ergômetro pelo ritmo (min/500 m). */
+export function rowingMet(speed: number): number | null {
+  if (!(speed > 0)) return null;
+  const pace500 = 30 / speed;
+  // Na fronteira, fica com o MET menor (conservador).
+  if (pace500 >= 2 + 40 / 60) return 4.8;
+  if (pace500 >= 2.25) return 7.0;
+  if (pace500 >= 2) return 8.5;
+  return 11.0;
+}
+
+/** MET pelo ritmo quando a modalidade/formato tem equação ou tabela confiável. */
+export function paceMet(
+  workoutType: string,
+  format: string | undefined,
+  speed: number,
+  inclinePct = 0
+): { met: number; method: string } | null {
+  // Terreno irregular: as equações de terreno plano subestimam o gasto.
+  if (format === 'trilha') return null;
+  if (workoutType === 'caminhada' || workoutType === 'corrida') {
+    const met = acsmMet(workoutType, speed, inclinePct);
+    return met ? { met, method: inclinePct > 0 ? `equação ACSM com ${inclinePct}% de inclinação` : 'equação ACSM' } : null;
+  }
+  if (workoutType === 'ciclismo' && format !== 'mtb') {
+    const met = cyclingMet(speed);
+    return met ? { met, method: 'tabela de ciclismo pela velocidade' } : null;
+  }
+  if (workoutType === 'natação') {
+    const met = swimMet(format, speed);
+    return met ? { met, method: `ritmo de natação${format ? ` (${format})` : ''}` } : null;
+  }
+  if (workoutType === 'remo' && format !== 'barco') {
+    const met = rowingMet(speed);
+    return met ? { met, method: 'ritmo no remo ergômetro' } : null;
+  }
+  return null;
+}
+
 export interface WorkoutInput {
   workoutType?: string;
+  format?: string;
   intensity?: string;
   minutes: number;
   heartRate?: number;
   distanceKm?: number;
+  inclinePct?: number;
+  exerciseCount?: number;
+  totalSets?: number;
+  restStyle?: 'curto' | 'longo';
   rpe?: number;
   smartwatchKcal?: number;
   weightKg: number;
@@ -178,12 +249,33 @@ export function buildWorkoutFacts(input: WorkoutInput): WorkoutFacts {
         lines.push(`- Atenção: ${msg} — distância ou duração possivelmente errada`);
         contradictions.push(msg);
       } else {
-        const met = acsmMet(input.workoutType, speed);
-        if (met) {
-          lines.push(`- MET pelo ritmo (equação ACSM): ${met.toFixed(1)} → ${Math.round(met * kcalPerMet)} kcal`);
+        const pm = paceMet(input.workoutType, input.format, speed, input.inclinePct ?? 0);
+        if (pm) {
+          lines.push(`- MET pelo ritmo (${pm.method}): ${pm.met.toFixed(1)} → ${Math.round(pm.met * kcalPerMet)} kcal`);
         }
       }
     }
+  }
+
+  if (input.totalSets) {
+    const minPerSet = input.minutes / input.totalSets;
+    const exercises = input.exerciseCount ? ` em ${input.exerciseCount} exercícios` : '';
+    lines.push(
+      `- Volume: ${input.totalSets} séries${exercises} em ${input.minutes} min ` +
+      `(≈ ${minPerSet.toFixed(1)} min por série, incluindo o descanso)`
+    );
+    if (minPerSet < 0.75) {
+      const msg = `${input.totalSets} séries em ${input.minutes} min é improvável`;
+      lines.push(`- Atenção: ${msg} — séries ou duração possivelmente erradas`);
+      contradictions.push(msg);
+    }
+  }
+  if (input.restStyle) {
+    lines.push(
+      input.restStyle === 'curto'
+        ? '- Descanso curto (até ~60 s): formato mais denso, perto de circuito'
+        : '- Descanso longo (mais de ~60 s): mais tempo parado entre as séries'
+    );
   }
 
   if (input.smartwatchKcal && hrKcal) {
