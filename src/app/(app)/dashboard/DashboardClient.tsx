@@ -13,6 +13,7 @@ import WaterTracker from '@/components/dashboard/WaterTracker';
 import WeightProjectionCard from '@/components/dashboard/WeightProjectionCard';
 import type { WeightProjection } from '@/lib/weight-projection';
 import { cn, todayISO, suggestMealType } from '@/lib/utils';
+import { defaultProteinTarget, waterTargetForDay } from '@/lib/calculations';
 import type { FoodLog, MealType, Profile, WaterLogEntry } from '@/types';
 
 // The modals are large (camera, voice, AI flows) and are never visible on the
@@ -90,6 +91,14 @@ export default function DashboardClient({
 
   const isToday = selectedDate === todayISO();
   const targetCalories = profile?.target_calories ?? 2000;
+  const proteinTarget = profile?.target_protein_g ?? defaultProteinTarget({
+    weight: profile?.current_weight, heightCm: profile?.height_cm, targetCalories,
+  });
+  // Base water target plus ~500 ml per hour of the day's workouts.
+  const waterTarget = useMemo(
+    () => waterTargetForDay(profile?.target_water_ml ?? 2500, foodLogs),
+    [profile?.target_water_ml, foodLogs]
+  );
 
   async function navigateTo(date: string) {
     if (date > todayISO()) return;
@@ -191,6 +200,7 @@ export default function DashboardClient({
           carbs={stats.carbs}
           fat={stats.fat}
           tdee={profile?.tdee}
+          proteinTarget={proteinTarget}
           isToday={isToday}
         />
 
@@ -221,7 +231,8 @@ export default function DashboardClient({
 
         <WaterTracker
           logs={waterLogs}
-          target={profile?.target_water_ml ?? 2500}
+          target={waterTarget}
+          baseTarget={profile?.target_water_ml ?? 2500}
           date={selectedDate}
           onAdded={handleWaterAdded}
           mealHydrationMl={mealHydrationMl}

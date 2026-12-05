@@ -29,10 +29,10 @@ test('déficit de 550 kcal/dia → perda de 0,5 kg na semana', () => {
   assert.equal(p.confidence, 'medium');
 });
 
-test('superávit, contando o treino como gasto extra', () => {
+test('superávit, contando metade do treino como gasto extra', () => {
   const p = projectWeight({ windowDays: 7, days: days(7, 3300, 300), weighIns: [], tdee: 2500, currentWeight: 70 })!;
   assert.equal(p.direction, 'gain');
-  assert.equal(p.avgBalanceKcal, 500);
+  assert.equal(p.avgBalanceKcal, 650); // 3300 − 150 (50% de 300) − 2500
 });
 
 test('balanço próximo de zero → estável', () => {

@@ -3,6 +3,7 @@ import { auth } from '@/auth';
 import { sql } from '@/lib/db';
 import { generateJSON } from '@/lib/ai';
 import { brazilToday, brazilNDaysAgo } from '@/lib/timezone';
+import { defaultProteinTarget } from '@/lib/calculations';
 
 type GoalType   = 'emagrecimento' | 'manutencao' | 'massa';
 type BudgetType = 'economico' | 'moderado' | 'premium';
@@ -299,7 +300,7 @@ export async function POST(req: Request) {
     const thirtyDaysAgo = brazilNDaysAgo(30, today);
 
     const [[profile], foodLogs] = await Promise.all([
-      sql`SELECT current_weight, target_calories, target_protein_g, sex FROM users WHERE id = ${userId}`,
+      sql`SELECT current_weight, height_cm, target_calories, target_protein_g, sex FROM users WHERE id = ${userId}`,
       sql`
         SELECT food_name, calories, protein, carbs, fat, log_date FROM food_logs
         WHERE user_id = ${userId} AND log_date >= ${thirtyDaysAgo} AND calories > 0
@@ -351,7 +352,7 @@ export async function POST(req: Request) {
 
 PERFIL:
 • Objetivo: ${goalMap[config.goal]}
-• Meta calórica: ${profile?.target_calories ?? avgCal}kcal/dia | Proteína: ${profile?.target_protein_g ?? Math.round(((profile?.target_calories ?? avgCal) * 0.3) / 4)}g/dia
+• Meta calórica: ${profile?.target_calories ?? avgCal}kcal/dia | Proteína: ${profile?.target_protein_g ?? defaultProteinTarget({ weight: profile?.current_weight, heightCm: profile?.height_cm, targetCalories: profile?.target_calories ?? avgCal })}g/dia
 • Peso: ${profile?.current_weight ?? '?'}kg | Sexo: ${profile?.sex === 'female' ? 'F' : 'M'}
 • Média 30d: ${avgCal}kcal · ${avgProt}g prot · ${avgCarbs}g carbs · ${avgFat}g gord
 • Alimentos frequentes: ${frequentFoods.length > 0 ? frequentFoods.join(', ') : 'não identificados'}

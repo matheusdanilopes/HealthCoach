@@ -3,6 +3,7 @@
 import { memo, useMemo } from 'react';
 import { Flame, Utensils } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { calorieBalance } from '@/lib/calculations';
 
 const MACRO_SPLIT = { protein: 0.3, carbs: 0.4, fat: 0.3 };
 const KCAL_PER_G  = { protein: 4,   carbs: 4,   fat: 9   };
@@ -15,6 +16,8 @@ interface DailySummaryCardProps {
   carbs: number;
   fat: number;
   tdee?: number | null;
+  /** Protein goal in grams; falls back to 30% of the calorie target. */
+  proteinTarget?: number | null;
   isToday: boolean;
 }
 
@@ -34,11 +37,13 @@ const SideStat = memo(function SideStat({
   label,
   value,
   iconClass,
+  hint,
 }: {
   icon: typeof Flame;
   label: string;
   value: number;
   iconClass: string;
+  hint?: string;
 }) {
   return (
     <div className="flex flex-col items-center gap-1 min-w-0">
@@ -49,6 +54,11 @@ const SideStat = memo(function SideStat({
         {fmt(value)}
       </span>
       <span className="text-[11px] font-medium text-zinc-400 dark:text-zinc-500">{label}</span>
+      {hint && (
+        <span className="text-[10px] font-medium tabular-nums text-emerald-600/80 dark:text-emerald-400/80 text-center leading-tight">
+          {hint}
+        </span>
+      )}
     </div>
   );
 });
@@ -95,9 +105,11 @@ export default memo(function DailySummaryCard({
   carbs,
   fat,
   tdee,
+  proteinTarget,
   isToday,
 }: DailySummaryCardProps) {
-  const net       = consumed - burned;
+  // Only half of the exercise burn goes back into the budget (calorieBalance).
+  const { net, credited } = calorieBalance(consumed, burned, target);
   const remaining = target - net;
   const isOver    = remaining < 0;
   const pct       = target > 0 ? Math.min(net / target, 1) : 0;
@@ -105,11 +117,15 @@ export default memo(function DailySummaryCard({
 
   const ringClass = isOver ? 'text-red-500' : isWarning ? 'text-amber-500' : 'text-emerald-500';
 
-  const macroTargets = useMemo(() => ({
-    protein: Math.round((target * MACRO_SPLIT.protein) / KCAL_PER_G.protein),
-    carbs:   Math.round((target * MACRO_SPLIT.carbs)   / KCAL_PER_G.carbs),
-    fat:     Math.round((target * MACRO_SPLIT.fat)     / KCAL_PER_G.fat),
-  }), [target]);
+  // Protein follows the user's goal; fat stays at 30% and carbs take the rest.
+  const macroTargets = useMemo(() => {
+    const protein = proteinTarget && proteinTarget > 0
+      ? Math.round(proteinTarget)
+      : Math.round((target * MACRO_SPLIT.protein) / KCAL_PER_G.protein);
+    const fat = Math.round((target * MACRO_SPLIT.fat) / KCAL_PER_G.fat);
+    const carbsKcal = target - protein * KCAL_PER_G.protein - fat * KCAL_PER_G.fat;
+    return { protein, carbs: Math.max(Math.round(carbsKcal / KCAL_PER_G.carbs), 0), fat };
+  }, [target, proteinTarget]);
 
   const deficit = tdee ? tdee - target : null;
 
@@ -184,6 +200,7 @@ export default memo(function DailySummaryCard({
             label="queimadas"
             value={burned}
             iconClass="bg-orange-50 dark:bg-orange-950/40 text-orange-500 dark:text-orange-400"
+            hint={credited > 0 ? `+${fmt(credited)} na meta (50%)` : undefined}
           />
         </div>
 

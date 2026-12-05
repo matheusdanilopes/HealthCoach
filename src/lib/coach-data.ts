@@ -1,4 +1,5 @@
 import { sql } from '@/lib/db';
+import { defaultProteinTarget } from '@/lib/calculations';
 import { brazilToday, brazilNDaysAgo } from '@/lib/timezone';
 import { getMealLabel } from '@/lib/utils';
 
@@ -165,7 +166,7 @@ export async function buildCoachSnapshot(userId: string): Promise<CoachSnapshot>
   const tdee = profile?.tdee != null ? Number(profile.tdee) : null;
   const targetCalories = profile?.target_calories != null ? Number(profile.target_calories) : null;
   const targetProtein = Number(profile?.target_protein_g ?? 0) ||
-    (targetCalories ? Math.round((targetCalories * 0.3) / 4) : null);
+    defaultProteinTarget({ weight: profile?.current_weight, heightCm: profile?.height_cm, targetCalories });
   const targetWater = Number(profile?.target_water_ml ?? 0) || 2500;
   const age = profile?.birth_date
     ? Math.floor((Date.now() - Date.parse(profile.birth_date + 'T12:00:00')) / (365.25 * 86_400_000))

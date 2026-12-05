@@ -44,6 +44,8 @@ const ANALYZE_TIMEOUT_MS = 45_000;
 
 interface WorkoutAnalysis {
   estimatedCalories: number;
+  grossCalories?: number;
+  restingCalories?: number;
   caloriesMin: number | null;
   caloriesMax: number | null;
   intensity: string;
@@ -55,6 +57,8 @@ interface WorkoutAnalysis {
 
 interface StepsResult {
   steps: number;
+  countedSteps: number;
+  baselineSteps: number;
   calories: number;
   distanceKm: number;
   strideCm: number;
@@ -660,7 +664,7 @@ function AddWorkoutModalBody({ open, onClose, date, onAdded }: AddWorkoutModalPr
                   </div>
                   <div className="flex flex-col gap-1 col-span-2">
                     <label className="text-[10px] text-zinc-400 dark:text-zinc-500 font-semibold uppercase tracking-wider">
-                      Kcal do smartwatch
+                      Kcal totais do smartwatch (não só as ativas)
                     </label>
                     <input
                       type="number"
@@ -745,7 +749,10 @@ function AddWorkoutModalBody({ open, onClose, date, onAdded }: AddWorkoutModalPr
 
                 <div className="bg-zinc-50 dark:bg-zinc-800/60 rounded-xl px-4 py-3 border border-zinc-100 dark:border-zinc-700/40">
                   <p className="text-[13px] text-zinc-600 dark:text-zinc-300 leading-relaxed">
-                    Passada estimada pela sua altura e gasto de 0,5 kcal por kg a cada km ({stepsResult.weightKg} kg).
+                    Contam só os passos acima de {stepsResult.baselineSteps.toLocaleString('pt-BR')} por dia
+                    ({stepsResult.countedSteps.toLocaleString('pt-BR')} passos) — a caminhada do dia a dia já está no
+                    seu nível de atividade. Passada estimada pela sua altura e gasto de 0,5 kcal por kg a cada km
+                    ({stepsResult.weightKg} kg).
                   </p>
                 </div>
 
@@ -789,7 +796,7 @@ function AddWorkoutModalBody({ open, onClose, date, onAdded }: AddWorkoutModalPr
                   <div className="flex items-center gap-1.5 mb-2">
                     <Flame size={12} className="text-emerald-600 dark:text-emerald-400" />
                     <span className="text-[10px] font-bold uppercase tracking-widest text-emerald-600 dark:text-emerald-400">
-                      Gasto estimado
+                      Gasto do treino
                     </span>
                   </div>
                   <div className="flex items-baseline gap-1.5">
@@ -801,6 +808,12 @@ function AddWorkoutModalBody({ open, onClose, date, onAdded }: AddWorkoutModalPr
                   {result.caloriesMin && result.caloriesMax ? (
                     <p className="text-[12px] text-emerald-600/80 dark:text-emerald-400/70 mt-2 tabular-nums">
                       Faixa provável: {result.caloriesMin.toLocaleString('pt-BR')}–{result.caloriesMax.toLocaleString('pt-BR')} kcal
+                    </p>
+                  ) : null}
+                  {result.restingCalories ? (
+                    <p className="text-[11px] text-emerald-700/70 dark:text-emerald-300/60 mt-1.5 leading-snug">
+                      Gasto líquido: já descontadas {result.restingCalories.toLocaleString('pt-BR')} kcal de repouso,
+                      que a sua TMB já conta.
                     </p>
                   ) : null}
                 </div>

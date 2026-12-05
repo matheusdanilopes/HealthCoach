@@ -28,6 +28,7 @@ import {
   calculateTargetCalories,
   calculateAge,
   calculateProteinTarget,
+  isFormulaTarget,
   normalizeActivityLevel,
   ACTIVITY_MULTIPLIERS,
   type ActivityLevel,
@@ -49,9 +50,9 @@ interface ProfileClientProps {
 }
 
 const ACTIVITY_OPTIONS = [
-  { value: 'sedentary', label: 'Sedentário', desc: 'Pouco exercício', icon: '🛋️' },
-  { value: 'moderate', label: 'Moderado', desc: '3–5×/semana', icon: '🚶' },
-  { value: 'active', label: 'Ativo', desc: '6–7×/semana', icon: '🏃' },
+  { value: 'sedentary', label: 'Sedentário', desc: 'Trabalho sentado', icon: '🛋️' },
+  { value: 'moderate', label: 'Moderado', desc: 'Em pé ou andando', icon: '🚶' },
+  { value: 'active', label: 'Ativo', desc: 'Trabalho físico', icon: '🏃' },
 ];
 
 const MULTIPLIERS: Record<string, number> = ACTIVITY_MULTIPLIERS;
@@ -64,8 +65,8 @@ function formulaTmbFor(weight: string, height: string, birthDate: string, sex: '
 }
 
 // TMB and calorie target each start as automatic or manual, matching how the
-// API saves them: custom_tmb holds a manual TMB and a target equal to
-// TDEE − 500 is the automatic one.
+// API saves them: custom_tmb holds a manual TMB and a target equal to the
+// formula for the TDEE (see calculateTargetCalories) is the automatic one.
 function deriveInitialCalcState(profile: Profile | null) {
   const formulaTmb = profile?.sex
     ? formulaTmbFor(String(profile.current_weight ?? ''), String(profile.height_cm ?? ''), profile.birth_date ?? '', profile.sex)
@@ -89,7 +90,7 @@ function deriveInitialCalcState(profile: Profile | null) {
 
   const target = profile?.target_calories;
   const isMetaManual =
-    target != null && (profile?.tdee == null || target !== calculateTargetCalories(profile.tdee));
+    target != null && !isFormulaTarget(target, profile?.tdee, profile?.sex);
 
   return { tmb, isTmbManual, meta: target != null ? String(target) : '', isMetaManual };
 }
@@ -231,7 +232,7 @@ export default function ProfileClient({ profile, userId, email }: ProfileClientP
   const tmbValue = isTmbManual ? customTmb : formulaTmb != null ? String(formulaTmb) : initialCalc.tmb;
   const tmbNum = Number(tmbValue);
   const tdeePreview = tmbNum > 0 ? calculateTDEE(tmbNum, activityLevel) : null;
-  const formulaMeta = tdeePreview ? calculateTargetCalories(tdeePreview) : null;
+  const formulaMeta = tdeePreview ? calculateTargetCalories(tdeePreview, sex) : null;
   const metaValue = isMetaManual ? customMeta : formulaMeta != null ? String(formulaMeta) : customMeta;
   const metaNum = Number(metaValue);
 
@@ -260,7 +261,7 @@ export default function ProfileClient({ profile, userId, email }: ProfileClientP
         activityLevel,
         customTmb: tmbNum > 0 ? tmbNum : null,
         tmbManual: isTmbManual,
-        // null lets the API use TDEE − 500 for the TDEE it computes.
+        // null lets the API use the automatic target for the TDEE it computes.
         customTargetCalories: isMetaManual && metaNum > 0 ? metaNum : null,
         targetProtein: targetProtein ? Number(targetProtein) : null,
         projectionDays: normalizeProjectionDays(projectionDays),
@@ -283,7 +284,7 @@ export default function ProfileClient({ profile, userId, email }: ProfileClientP
     .join('');
 
   const weightNum = parseFloat(weight);
-  const proteinSuggestion = weightNum > 0 ? calculateProteinTarget(weightNum) : null;
+  const proteinSuggestion = weightNum > 0 ? calculateProteinTarget(weightNum, parseFloat(height) || null) : null;
 
   return (
     <div className="flex flex-col gap-4 pt-6 pb-8 animate-fade-in">
@@ -443,6 +444,9 @@ export default function ProfileClient({ profile, userId, email }: ProfileClientP
                 );
               })}
             </div>
+            <p className="text-[10px] text-zinc-400 dark:text-zinc-500">
+              Considere só a rotina, sem os treinos: eles entram no dia pelo registro de treino.
+            </p>
           </div>
         </SectionCard>
 
@@ -538,7 +542,7 @@ export default function ProfileClient({ profile, userId, email }: ProfileClientP
               className="h-11 w-full rounded-xl px-3.5 text-sm tabular-nums bg-zinc-50/80 dark:bg-zinc-800/50 border border-zinc-200/80 dark:border-zinc-700/50 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/25 focus:border-emerald-400/80 transition-all duration-150"
             />
             <p className="text-[10px] text-zinc-400 dark:text-zinc-500">
-              Sugestão de 1,8 g por kg de peso. Deixe em branco para não acompanhar proteína.
+              Sugestão de 1,8 g por kg de peso (acima do IMC 25, pelo peso de IMC 25 para a sua altura). Deixe em branco para não acompanhar proteína.
             </p>
           </div>
         </SectionCard>

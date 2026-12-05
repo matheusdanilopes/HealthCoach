@@ -82,7 +82,8 @@ export async function POST(req: Request) {
       : Promise.resolve([]),
   ]);
   const planId: string | null = planRow?.id ?? null;
-  const calories = Math.min(Math.round(strengthMet(rpe) * weight * (durationMin / 60)), 5000);
+  // Net burn: (MET − 1) — the resting 1 MET is already in the TMB.
+  const calories = Math.min(Math.round((strengthMet(rpe) - 1) * weight * (durationMin / 60)), 5000);
 
   // All rows are written in one transaction so a failure never leaves a
   // partial workout (and a retry never double-counts it).

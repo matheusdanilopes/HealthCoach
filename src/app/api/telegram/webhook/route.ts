@@ -4,7 +4,7 @@ import { timingSafeEqual } from 'crypto';
 import { sql } from '@/lib/db';
 import { brazilToday } from '@/lib/timezone';
 import { addWaterLog, MAX_WATER_ML } from '@/lib/water';
-import { getDayStatus, getUserTargets } from '@/lib/day-status';
+import { dayWaterTarget, getDayStatus, getUserTargets } from '@/lib/day-status';
 import { buildStatusMessage } from '@/lib/notification-messages';
 import { markNotificationActed } from '@/lib/notification-logger';
 import {
@@ -52,9 +52,10 @@ async function userIdForChat(chatId: number): Promise<string | null> {
 
 async function waterProgressText(userId: string): Promise<string> {
   const [targets, day] = await Promise.all([getUserTargets(userId), getDayStatus(userId, brazilToday())]);
-  const pct = Math.round((day.waterMl / targets.waterMl) * 100);
+  const target = dayWaterTarget(targets, day);
+  const pct = Math.round((day.waterMl / target) * 100);
   const total = (day.waterMl / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 2 });
-  const goal  = (targets.waterMl / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 2 });
+  const goal  = (target / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 2 });
   return pct >= 100 ? `🎉 Meta batida! ${total}L de ${goal}L` : `${total}L de ${goal}L (${pct}%)`;
 }
 

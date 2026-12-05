@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { auth } from '@/auth';
 import { insertInto, sql } from '@/lib/db';
 import { brazilToday } from '@/lib/timezone';
+import { MAX_WATER_ML } from '@/lib/water';
 
 export async function GET(req: Request) {
   const session = await auth();
@@ -24,7 +25,18 @@ export async function POST(req: Request) {
   const session = await auth();
   if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const { amount_ml, log_date, created_at } = await req.json();
+  const body = await req.json().catch(() => null);
+  const { amount_ml, log_date, created_at } = body ?? {};
+  // Same limits as the water_logs CHECK constraint and addWaterLog.
+  if (!Number.isInteger(amount_ml) || amount_ml <= 0 || amount_ml > MAX_WATER_ML) {
+    return NextResponse.json({ error: `Quantidade inválida: use de 1 a ${MAX_WATER_ML} ml.` }, { status: 400 });
+  }
+  if (log_date != null && (typeof log_date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(log_date))) {
+    return NextResponse.json({ error: 'Data inválida.' }, { status: 400 });
+  }
+  if (created_at != null && (typeof created_at !== 'string' || Number.isNaN(Date.parse(created_at)))) {
+    return NextResponse.json({ error: 'Horário inválido.' }, { status: 400 });
+  }
   const date = log_date ?? brazilToday();
 
   const insertData: Record<string, unknown> = { user_id: session.user.id, amount_ml, log_date: date };
