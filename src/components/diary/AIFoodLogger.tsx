@@ -41,7 +41,51 @@ interface AIFoodLoggerProps {
 }
 
 const MAX_IMAGE_MB = 15;
-const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+const MAX_IMAGE_DIM = 1280;
+
+async function decodeImage(file: Blob): Promise<{ source: CanvasImageSource; width: number; height: number; cleanup: () => void }> {
+  if (typeof createImageBitmap === 'function') {
+    try {
+      const bmp = await createImageBitmap(file);
+      return { source: bmp, width: bmp.width, height: bmp.height, cleanup: () => bmp.close() };
+    } catch {
+      // fall through to <img> decoding
+    }
+  }
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('decode failed'));
+      el.src = url;
+    });
+    return { source: img, width: img.naturalWidth, height: img.naturalHeight, cleanup: () => URL.revokeObjectURL(url) };
+  } catch (e) {
+    URL.revokeObjectURL(url);
+    throw e;
+  }
+}
+
+/** Decodes any browser-supported image and returns a downscaled JPEG data URL. */
+async function fileToJpegDataUrl(file: Blob): Promise<string> {
+  const { source, width, height, cleanup } = await decodeImage(file);
+  try {
+    if (!width || !height) throw new Error('empty image');
+    const scale = Math.min(1, MAX_IMAGE_DIM / Math.max(width, height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(width * scale);
+    canvas.height = Math.round(height * scale);
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Canvas not available');
+    ctx.fillStyle = '#fff'; // PNG transparency → white instead of black in JPEG
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/jpeg', 0.85);
+  } finally {
+    cleanup();
+  }
+}
 const ANALYZE_TIMEOUT_MS = 45_000;
 
 const TAB_LABELS: Record<'text' | 'image' | 'manual' | 'voice', string> = {
@@ -265,10 +309,13 @@ function AIFoodLoggerModal({
     }
   }
 
-  function handleImageSelect(file: File) {
+  async function handleImageSelect(file: File) {
     setResult(null);
     setError(null);
-    if (!ALLOWED_IMAGE_TYPES.includes(file.type)) {
+    // Some Android pickers (Google Photos, screenshots, HEIC) report an empty or
+    // non-standard MIME type. Only reject what is clearly not an image; the
+    // browser decoder below is the real judge.
+    if (file.type && !file.type.startsWith('image/')) {
       setError('Formato não suportado. Envie uma imagem JPG, PNG ou WEBP.');
       return;
     }
@@ -280,17 +327,24 @@ function AIFoodLoggerModal({
       setError(`Imagem muito grande (máx. ${MAX_IMAGE_MB}MB). Tente uma foto com menor resolução.`);
       return;
     }
-    setImageFile(file);
-    const reader = new FileReader();
-    reader.onerror = () => setError('Não foi possível ler a imagem. Tente outra foto.');
-    reader.onload = (e) => setImagePreview(e.target?.result as string);
-    reader.readAsDataURL(file);
+    try {
+      // Decode + downscale right away. Avoids FileReader on the original file,
+      // which fails on some mobile browsers (NotReadableError).
+      const dataUrl = await fileToJpegDataUrl(file);
+      setImageFile(file);
+      setImagePreview(dataUrl);
+    } catch {
+      setError('Não foi possível ler a imagem. Tente outra foto.');
+    }
   }
 
-  function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (file) handleImageSelect(file);
-    e.target.value = '';
+  async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const input = e.currentTarget;
+    const file = input.files?.[0];
+    // Reset only after processing: clearing the input before the file is read
+    // invalidates it on some Android browsers.
+    if (file) await handleImageSelect(file);
+    input.value = '';
   }
 
   function handleDrop(e: React.DragEvent) {
@@ -358,38 +412,6 @@ function AIFoodLoggerModal({
     });
   }
 
-  async function compressImage(dataUrl: string): Promise<{ base64: string; mimeType: string }> {
-    return new Promise((resolve, reject) => {
-      const img = new Image();
-      img.onload = () => {
-        const MAX_DIM = 1280;
-        const scale = Math.min(1, MAX_DIM / Math.max(img.width, img.height));
-        const canvas = document.createElement('canvas');
-        canvas.width = Math.round(img.width * scale);
-        canvas.height = Math.round(img.height * scale);
-        const ctx = canvas.getContext('2d');
-        if (!ctx) { reject(new Error('Canvas not available')); return; }
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        canvas.toBlob(
-          (blob) => {
-            if (!blob) { reject(new Error('Image conversion failed')); return; }
-            const reader = new FileReader();
-            reader.onload = (e) => {
-              const result = e.target?.result as string;
-              resolve({ base64: result.split(',')[1], mimeType: 'image/jpeg' });
-            };
-            reader.onerror = () => reject(new Error('Failed to read image'));
-            reader.readAsDataURL(blob);
-          },
-          'image/jpeg',
-          0.85
-        );
-      };
-      img.onerror = () => reject(new Error('Failed to load image'));
-      img.src = dataUrl;
-    });
-  }
-
   async function analyze() {
     setAnalyzing(true);
     setError(null);
@@ -400,8 +422,7 @@ function AIFoodLoggerModal({
         body = { type: 'text', description: textInput.trim() };
       } else {
         if (!imagePreview || !imageFile) return;
-        const { base64, mimeType } = await compressImage(imagePreview);
-        body = { type: 'image', imageBase64: base64, mimeType };
+        body = { type: 'image', imageBase64: imagePreview.split(',')[1], mimeType: 'image/jpeg' };
       }
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), ANALYZE_TIMEOUT_MS);
@@ -738,7 +759,7 @@ function AIFoodLoggerModal({
                     <input
                       ref={fileInputRef}
                       type="file"
-                      accept="image/jpeg,image/png,image/webp"
+                      accept="image/*"
                       onChange={handleFileChange}
                       className="hidden"
                     />
