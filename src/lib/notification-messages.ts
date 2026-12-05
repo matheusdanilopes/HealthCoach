@@ -8,7 +8,7 @@
 
 import { COACH_SIGNATURE } from '@/lib/coach-persona';
 import { escapeHtml } from '@/lib/telegram';
-import type { DayStatus, UserTargets } from '@/lib/day-status';
+import { dayNetKcal, dayWaterTarget, type DayStatus, type UserTargets } from '@/lib/day-status';
 
 function pick<T>(variants: T[], userId: string, seed: string, date: string): T {
   const str = userId + seed + date;
@@ -31,15 +31,16 @@ type Metric = { key: 'water' | 'calories' | 'protein' | 'workout'; line: string;
 function dayMetrics(t: UserTargets, s: DayStatus): Metric[] {
   const metrics: Metric[] = [];
 
-  const waterPct = pct(s.waterMl, t.waterMl);
+  const waterTarget = dayWaterTarget(t, s);
+  const waterPct = pct(s.waterMl, waterTarget);
   metrics.push({
     key:  'water',
     ok:   waterPct >= 100,
-    line: `💧 Água: <b>${liters(s.waterMl)}</b> / ${liters(t.waterMl)} (${waterPct}%)`,
+    line: `💧 Água: <b>${liters(s.waterMl)}</b> / ${liters(waterTarget)} (${waterPct}%)`,
   });
 
   if (t.calories) {
-    const net = s.consumedKcal - s.burnedKcal;
+    const net = dayNetKcal(s);
     const ratio = net / t.calories;
     const verdict = ratio > 1.1 ? ' — acima da meta' : ratio < 0.8 ? ' — abaixo da meta' : '';
     metrics.push({
@@ -160,7 +161,7 @@ export function buildMealMessage(t: UserTargets, s: DayStatus, meal: MealKey, us
 
   const lines = [title];
   if (s.consumedKcal > 0 && t.calories) {
-    const left = t.calories - (s.consumedKcal - s.burnedKcal);
+    const left = t.calories - dayNetKcal(s);
     lines.push(`Até agora: <b>${int(s.consumedKcal)}</b> de ${int(t.calories)} kcal${left > 0 ? ` (restam ${int(left)})` : ''}.`);
   } else if (s.consumedKcal === 0) {
     lines.push('Nenhuma refeição registrada hoje ainda.');

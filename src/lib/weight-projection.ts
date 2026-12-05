@@ -1,12 +1,16 @@
 // Weight projection for the next 7 days, from the last N complete days.
 //
 // Two independent signals are combined:
-//  1. Energy balance: average (eaten − workouts − TDEE) over the days with a
-//     reasonably complete food log, converted at 7.700 kcal per kg.
+//  1. Energy balance: average (eaten − half of the workouts − TDEE) over the
+//     days with a reasonably complete food log, converted at 7.700 kcal per kg.
+//     Workouts count at 50%, as in the diary (exerciseCredit): the estimates
+//     run high and part of the burn is offset during the rest of the day.
 //  2. Weigh-in trend: least-squares slope of the body_metrics entries in the
 //     window (needs at least 2 weigh-ins a few days apart).
 // When both exist they are blended — the weigh-ins get more say the more of
 // them there are and the longer they span, since short trends are mostly water.
+
+import { exerciseCredit } from '@/lib/calculations';
 
 export const KCAL_PER_KG = 7700;
 export const PROJECTION_HORIZON_DAYS = 7;
@@ -94,7 +98,7 @@ export function projectWeight(input: {
   let avgBalanceKcal: number | null = null;
   let calorieChangeKg: number | null = null;
   if (tdee && logged.length >= Math.min(3, windowDays)) {
-    const total = logged.reduce((s, d) => s + d.consumed - Math.max(d.burned, 0) - tdee, 0);
+    const total = logged.reduce((s, d) => s + d.consumed - exerciseCredit(d.burned) - tdee, 0);
     avgBalanceKcal = total / logged.length;
     calorieChangeKg = (avgBalanceKcal * horizon) / KCAL_PER_KG;
   }

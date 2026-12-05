@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { auth } from '@/auth';
 import { sql } from '@/lib/db';
 import { AIParseError, aiErrorResponse, generateJSON } from '@/lib/ai';
-import { calculateAge } from '@/lib/calculations';
+import { calculateAge, netExerciseKcal } from '@/lib/calculations';
 import { buildWorkoutFacts, confidenceFromRange, normalizeRange, type Sex } from '@/lib/workout-analysis';
 
 const SYSTEM = `Você é um especialista em ciências do esporte e metabolismo energético. Estime o gasto calórico com rigor científico e de forma CONSISTENTE: os mesmos dados devem sempre gerar o mesmo resultado.
@@ -206,16 +206,29 @@ export async function POST(req: Request) {
 
     // A confiança sai da largura da faixa de incerteza, não da opinião do
     // modelo — e contradições detectadas aqui impedem que ela seja alta.
-    const estimated = data.estimatedCalories as number;
-    const range = normalizeRange(estimated, data.caloriesMin, data.caloriesMax);
+    const gross = data.estimatedCalories as number;
+    const range = normalizeRange(gross, data.caloriesMin, data.caloriesMax);
+
+    // A tabela de METs dá o gasto bruto, que inclui o metabolismo de repouso
+    // (1 MET) já contado na TMB. O diário recebe só o gasto líquido do treino.
+    const toNet = (kcal: number) => netExerciseKcal(kcal, Number(weight), durationMinutes);
+    const estimated = toNet(gross);
+    if (estimated <= 0) {
+      return NextResponse.json(
+        { error: 'O gasto deste treino ficou abaixo do metabolismo de repouso. Confira a duração e a intensidade.' },
+        { status: 422 }
+      );
+    }
 
     return NextResponse.json({
       estimatedCalories: estimated,
-      caloriesMin: range?.min ?? null,
-      caloriesMax: range?.max ?? null,
+      grossCalories: gross,
+      restingCalories: gross - estimated,
+      caloriesMin: range ? toNet(range.min) : null,
+      caloriesMax: range ? toNet(range.max) : null,
       intensity: typeof data.intensity === 'string' ? data.intensity : 'moderada',
       trainingLoad: typeof data.trainingLoad === 'string' ? data.trainingLoad : 'moderada',
-      confidence: confidenceFromRange(estimated, range, facts.contradictions),
+      confidence: confidenceFromRange(gross, range, facts.contradictions),
       metValue: data.metValue,
       summary: data.summary,
     });

@@ -7,6 +7,8 @@ import {
   calculateTDEE,
   calculateTargetCalories,
   calculateWaterTarget,
+  isFormulaTarget,
+  minCalories,
   normalizeActivityLevel,
 } from '@/lib/calculations';
 import { normalizeProjectionDays } from '@/lib/weight-projection';
@@ -48,25 +50,26 @@ export async function PUT(req: Request) {
         : (Math.abs(tmbValue - formulaTmb) > 3 ? tmbValue : null);
   const effectiveTmb = manualTmb ?? formulaTmb;
   const tdee = calculateTDEE(effectiveTmb, level);
-  const formulaTarget = calculateTargetCalories(tdee);
+  const formulaTarget = calculateTargetCalories(tdee, effectiveSex);
 
   // The screen always sends the target it shows. When that is still the
-  // automatic target saved before (TDEE − 500) and wasn't edited, follow the
-  // new TDEE instead of freezing the old value as a manual target.
+  // automatic target saved before and wasn't edited, follow the new TDEE
+  // instead of freezing the old value as a manual target.
   const [prev] = await sql`SELECT * FROM users WHERE id = ${session.user.id}`;
   const prevTdee = prev?.tdee != null ? Number(prev.tdee) : null;
   const prevTarget = prev?.target_calories != null ? Number(prev.target_calories) : null;
   const prevTargetWasFormula =
-    prevTdee != null && prevTarget != null && prevTarget === calculateTargetCalories(prevTdee);
+    prevTdee != null && prevTarget != null && isFormulaTarget(prevTarget, prevTdee, prev?.sex);
+  // A manual target never goes below the safe minimum for the sex.
   const customTarget =
     customTargetCalories != null && Number.isFinite(Number(customTargetCalories))
-      ? Math.max(Math.round(Number(customTargetCalories)), 1200)
+      ? Math.max(Math.round(Number(customTargetCalories)), minCalories(effectiveSex))
       : null;
   const targetCal =
     customTarget == null || (prevTargetWasFormula && customTarget === prevTarget)
       ? formulaTarget
       : customTarget;
-  const targetWater = calculateWaterTarget(w);
+  const targetWater = calculateWaterTarget(w, h);
   // Optional: empty clears the goal; omitted (older clients) keeps it.
   const proteinNum = Number(targetProtein);
   const proteinUpdate =

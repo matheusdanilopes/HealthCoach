@@ -12,9 +12,9 @@ import { LogoIcon } from '@/components/ui/Logo';
 import { cn } from '@/lib/utils';
 
 const ACTIVITY_OPTIONS = [
-  { value: 'sedentary', label: 'Sedentário', desc: 'Pouco ou nenhum exercício' },
-  { value: 'moderate',  label: 'Moderado',   desc: 'Exercício 3–5x por semana' },
-  { value: 'active',    label: 'Ativo',       desc: 'Exercício intenso 6–7x por semana' },
+  { value: 'sedentary', label: 'Sedentário', desc: 'Trabalho sentado, pouca caminhada no dia a dia' },
+  { value: 'moderate',  label: 'Moderado',   desc: 'Em pé ou andando boa parte do dia' },
+  { value: 'active',    label: 'Ativo',       desc: 'Trabalho físico pesado' },
 ];
 
 export default function RegisterPage() {
@@ -261,6 +261,9 @@ export default function RegisterPage() {
                       </button>
                     ))}
                   </div>
+                  <p className="text-[11px] text-zinc-400 dark:text-zinc-500">
+                    Considere só a rotina, sem os treinos: eles entram no dia pelo registro de treino.
+                  </p>
                 </div>
 
                 {error && (

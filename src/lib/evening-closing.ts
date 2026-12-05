@@ -4,7 +4,7 @@ import { sql } from '@/lib/db';
 import { getMealLabel } from '@/lib/utils';
 import { brazilTime } from '@/lib/timezone';
 import { missedGoals, type GoalKey } from '@/lib/notification-messages';
-import type { DayStatus, UserTargets } from '@/lib/day-status';
+import { dayNetKcal, dayWaterTarget, type DayStatus, type UserTargets } from '@/lib/day-status';
 
 // AI-written closing for the evening wrap-up — a short comment plus tips for
 // tomorrow drawn from the day's entries — used only on days when the water or
@@ -96,10 +96,10 @@ function buildPrompt(
     `Nome: ${t.firstName}`,
     '',
     'TOTAIS DO DIA',
-    `Água: ${int(s.waterMl)}ml de ${int(t.waterMl)}ml`,
+    `Água: ${int(s.waterMl)}ml de ${int(dayWaterTarget(t, s))}ml${s.workoutMinutes > 0 ? ' (meta inclui o extra do treino)' : ''}`,
   ];
   if (t.calories) {
-    lines.push(`Calorias líquidas: ${int(s.consumedKcal - s.burnedKcal)} kcal de ${int(t.calories)} kcal (consumidas ${int(s.consumedKcal)}, gastas em treino ${int(s.burnedKcal)}); faixa ok: 80% a 110% da meta`);
+    lines.push(`Calorias líquidas: ${int(dayNetKcal(s))} kcal de ${int(t.calories)} kcal (consumidas ${int(s.consumedKcal)}, gastas em treino ${int(s.burnedKcal)}, das quais metade volta para a meta); faixa ok: 80% a 110% da meta`);
   }
   if (t.protein) lines.push(`Proteína: ${int(s.protein)}g de ${int(t.protein)}g`);
   lines.push(`Carboidratos: ${int(s.carbs)}g · Gorduras: ${int(s.fat)}g`);

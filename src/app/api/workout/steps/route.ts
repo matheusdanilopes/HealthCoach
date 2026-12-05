@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { auth } from '@/auth';
 import { insertInto, sql, updateWhere } from '@/lib/db';
 import { brazilToday } from '@/lib/timezone';
-import { calculateStepsCalories } from '@/lib/calculations';
+import { calculateStepsCalories, STEPS_BASELINE } from '@/lib/calculations';
 
 // Prefix that identifies a day's steps entry in food_logs (one per day).
 const STEPS_PREFIX = '👣 Passos';
@@ -47,7 +47,7 @@ export async function PUT(req: Request) {
   const date = typeof body?.log_date === 'string' ? body.log_date : brazilToday();
 
   const { calories } = await computeForUser(userId, steps);
-  if (calories <= 0) return NextResponse.json({ error: 'Passos insuficientes para gerar gasto.' }, { status: 400 });
+  if (calories <= 0) return NextResponse.json({ error: `Até ${STEPS_BASELINE.toLocaleString('pt-BR')} passos a caminhada já está no seu nível de atividade.` }, { status: 400 });
 
   const fields = {
     food_name: `${STEPS_PREFIX} · ${steps.toLocaleString('pt-BR')}`,

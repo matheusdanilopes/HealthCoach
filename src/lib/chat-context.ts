@@ -1,4 +1,5 @@
 import { sql } from '@/lib/db';
+import { calorieBalance, defaultProteinTarget, waterTargetForDay } from '@/lib/calculations';
 import { brazilToday, brazilNDaysAgo, brazilHour, brazilMinute } from '@/lib/timezone';
 import { HISTORY_TOOL_NAME, pastConversationsContext, recentDaysContext, weekday } from '@/lib/chat/history';
 
@@ -115,7 +116,7 @@ export async function buildDynamicContext(userId: string, intent: ChatIntent, co
   // Phase 1: always fetch profile, today, the last 7 days and the memory
   const [[profileData], todayLogsData, todayWaterData, recentDays, memory] = await Promise.all([
     sql`
-      SELECT full_name, current_weight, target_calories, target_protein_g, target_water_ml, tdee
+      SELECT full_name, current_weight, height_cm, target_calories, target_protein_g, target_water_ml, tdee
       FROM users WHERE id = ${userId}
     `,
     sql`
@@ -132,8 +133,12 @@ export async function buildDynamicContext(userId: string, intent: ChatIntent, co
 
   const targetCal   = profileData?.target_calories ?? 0;
   const targetProt  = Number(profileData?.target_protein_g ?? 0) ||
-                      (targetCal > 0 ? Math.round((targetCal * 0.3) / 4) : 0);
-  const targetWater = profileData?.target_water_ml ?? 2500;
+                      (defaultProteinTarget({
+                        weight: profileData?.current_weight,
+                        heightCm: profileData?.height_cm,
+                        targetCalories: targetCal,
+                      }) ?? 0);
+  const baseWater   = profileData?.target_water_ml ?? 2500;
   const tdee        = profileData?.tdee ?? 0;
   const firstName   = profileData?.full_name?.split(' ')[0] ?? 'Usuário';
 
@@ -155,7 +160,11 @@ export async function buildDynamicContext(userId: string, intent: ChatIntent, co
   const foodWater   = allLogs.filter(l => l.calories >= 0).reduce((s, l) => s + (l.hydration_ml ?? 0), 0);
   const todayWater  = manualWater + foodWater;
 
-  const remainCal  = targetCal - todayCal + workoutKcal;
+  // Same balance as the diary: half of the workout burn goes back into the
+  // budget, and the water target gets ~500 ml per hour of workout.
+  const { credited: workoutCredit, remaining } = calorieBalance(todayCal, workoutKcal, targetCal);
+  const remainCal  = remaining ?? 0;
+  const targetWater = waterTargetForDay(baseWater, allLogs);
   const remainProt = Math.max(0, targetProt - todayProt);
   const waterPct   = targetWater > 0 ? Math.round((todayWater / targetWater) * 100) : 0;
 
@@ -164,9 +173,9 @@ export async function buildDynamicContext(userId: string, intent: ChatIntent, co
   let ctx = `DATA DE HOJE: ${today} (${weekday(today)}) | AGORA: ${String(hour).padStart(2, '0')}:${String(brazilMinute()).padStart(2, '0')} (${period})
 PERFIL: ${firstName} | Peso: ${profileData?.current_weight ?? '?'}kg | Objetivo: ${goal}
 META DIÁRIA: ${targetCal}kcal | Proteína: ${targetProt}g | Água: ${targetWater}ml
-HOJE: ${todayCal}kcal | ${todayProt}g prot | ${todayCarbs}g carbs | ${todayFat}g gord${workoutKcal > 0 ? ` | ${workoutKcal}kcal queimadas` : ''}
+HOJE: ${todayCal}kcal | ${todayProt}g prot | ${todayCarbs}g carbs | ${todayFat}g gord${workoutKcal > 0 ? ` | ${workoutKcal}kcal queimadas em treino (${workoutCredit}kcal, 50%, voltam para a meta)` : ''}
 RESTANTE: ${remainCal}kcal | ${remainProt}g prot
-ÁGUA HOJE: ${todayWater}ml/${targetWater}ml (${waterPct}%)`;
+ÁGUA HOJE: ${todayWater}ml/${targetWater}ml (${waterPct}%)${targetWater > baseWater ? ` — meta inclui +${targetWater - baseWater}ml pelo treino` : ''}`;
 
   // Phase 2: domain-specific fetches in parallel
   const [hydData, nutData, wgtData, trnData] = await Promise.all([

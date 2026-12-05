@@ -13,6 +13,7 @@ import {
   type OutgoingNotification,
 } from '@/lib/notification-sender';
 import {
+  dayWaterTarget,
   getDayStatus,
   getUserTargets,
   daysSinceLastWorkout,
@@ -86,7 +87,7 @@ function hydrationNudge(ctx: UserCtx, day: DayStatus, hour: number, today: strin
   const { morningHour, eveningHour } = dayWindow(ctx.prefs);
   if (hour < morningHour + 2 || hour >= eveningHour) return null;
 
-  const target = ctx.targets.waterMl;
+  const target = dayWaterTarget(ctx.targets, day);
   if (day.waterMl >= target) return null;
 
   const progress   = (hour - morningHour) / (eveningHour - morningHour);

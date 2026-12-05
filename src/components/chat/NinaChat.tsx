@@ -6,6 +6,7 @@ import {
   SquarePen, CircleCheck, RotateCcw, Sparkles, History,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { defaultProteinTarget } from '@/lib/calculations';
 import { readSSE } from '@/lib/chat/sse';
 import { parseRichText } from '@/lib/chat/rich-text';
 import { HistoryUnavailableError, NO_SIGNAL_MS, RECOVERY_MS, newId, waitForReply } from '@/lib/chat/recovery';
@@ -393,9 +394,11 @@ interface NinaChatProps {
   initialCalories: number;
   initialProtein: number;
   initialWater: number;
+  /** Today's water target (base + workout extra); defaults to the profile's. */
+  waterTargetMl?: number;
 }
 
-export default function NinaChat({ profile, initialConversation, initialCalories, initialProtein, initialWater }: NinaChatProps) {
+export default function NinaChat({ profile, initialConversation, initialCalories, initialProtein, initialWater, waterTargetMl }: NinaChatProps) {
   const [messages, setMessages] = useState<UiMessage[]>(() => initialConversation?.messages.map(fromSaved) ?? []);
   const [hydrated, setHydrated] = useState(false);
   // Mensagens já na tela ao abrir não animam de novo; só as novas.
@@ -718,11 +721,14 @@ export default function NinaChat({ profile, initialConversation, initialCalories
 
   const started = messages.length > 0;
   const canSend = input.trim().length > 0 && !loading;
+  const proteinTarget = profile.target_protein_g ?? defaultProteinTarget({
+    weight: profile.current_weight, heightCm: profile.height_cm, targetCalories: profile.target_calories,
+  });
   const suggestions = coachSuggestions({
     hour,
     caloriesLeft: profile.target_calories ? profile.target_calories - totals.calories : null,
-    proteinLeft: profile.target_protein_g ? profile.target_protein_g - totals.protein : null,
-    waterLeftMl: profile.target_water_ml - initialWater,
+    proteinLeft: proteinTarget ? proteinTarget - totals.protein : null,
+    waterLeftMl: (waterTargetMl ?? profile.target_water_ml) - initialWater,
   });
 
   return (

@@ -47,8 +47,8 @@ export async function POST(req: Request) {
     const passwordHash = await bcrypt.hash(password, 12);
     const tmb = calculateTMB(w, h, age, sex);
     const tdee = calculateTDEE(tmb, activityLevel);
-    const targetCal = calculateTargetCalories(tdee);
-    const targetWater = calculateWaterTarget(w);
+    const targetCal = calculateTargetCalories(tdee, sex);
+    const targetWater = calculateWaterTarget(w, h);
     const today = new Date().toISOString().split('T')[0];
 
     const [newUser] = await insertInto<{ id: string }>('users', {

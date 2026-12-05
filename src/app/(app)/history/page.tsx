@@ -3,6 +3,7 @@ import { getSession } from '@/lib/session';
 import { sql } from '@/lib/db';
 import { subDays } from 'date-fns';
 import { formatDate } from '@/lib/utils';
+import { calorieBalance, waterTargetForDay } from '@/lib/calculations';
 import HistoryClient from './HistoryClient';
 
 export default async function HistoryPage() {
@@ -25,11 +26,11 @@ export default async function HistoryPage() {
       FROM users WHERE id = ${userId}
     `,
     sql`
-      SELECT log_date, calories, protein FROM food_logs
-      WHERE user_id = ${userId} AND log_date >= ${ninetyDaysAgo} AND calories > 0
+      SELECT log_date, calories, protein, hydration_ml FROM food_logs
+      WHERE user_id = ${userId} AND log_date >= ${ninetyDaysAgo} AND calories >= 0
     `,
     sql`
-      SELECT log_date FROM food_logs
+      SELECT log_date, food_name, calories FROM food_logs
       WHERE user_id = ${userId} AND log_date >= ${ninetyDaysAgo} AND calories < 0
     `,
     sql`
@@ -60,25 +61,51 @@ export default async function HistoryPage() {
 
   // Aggregate food by date
   const foodByDate: Record<string, { calories: number; protein: number }> = {};
+  const mealWaterByDate: Record<string, number> = {};
   for (const log of foodData) {
+    mealWaterByDate[log.log_date] = (mealWaterByDate[log.log_date] ?? 0) + Number(log.hydration_ml ?? 0);
+    if (log.calories <= 0) continue;
     if (!foodByDate[log.log_date]) foodByDate[log.log_date] = { calories: 0, protein: 0 };
     foodByDate[log.log_date].calories += log.calories;
     foodByDate[log.log_date].protein  += log.protein ?? 0;
   }
+
+  // Workouts by date (burn and entries, for the balance and the water extra)
+  const workoutsByDate: Record<string, Array<{ food_name: string; calories: number }>> = {};
+  for (const w of workoutData) {
+    (workoutsByDate[w.log_date] ??= []).push({ food_name: w.food_name, calories: Number(w.calories) });
+  }
+  const burnedOn = (date: string) =>
+    -(workoutsByDate[date] ?? []).reduce((s, w) => s + w.calories, 0);
+
+  // calories = eaten; net = eaten − half of the workouts (same as the diary)
   const dailyNutrition = Object.entries(foodByDate)
-    .map(([date, d]) => ({ date, calories: Math.round(d.calories), protein: Math.round(d.protein) }))
+    .map(([date, d]) => ({
+      date,
+      calories: Math.round(d.calories),
+      net: Math.round(calorieBalance(d.calories, burnedOn(date), null).net),
+      protein: Math.round(d.protein),
+    }))
     .sort((a, b) => a.date.localeCompare(b.date));
 
   // Workout days (unique dates with calorie-burning entries)
-  const workoutDays = [...new Set(workoutData.map((r) => r.log_date))].sort();
+  const workoutDays = Object.keys(workoutsByDate).sort();
 
-  // Aggregate water by date
+  // Aggregate water by date: water logs + beverages from meals, against the
+  // day's target (base + workout extra)
   const waterByDate: Record<string, number> = {};
   for (const log of waterData) {
     waterByDate[log.log_date] = (waterByDate[log.log_date] ?? 0) + log.amount_ml;
   }
+  for (const [date, ml] of Object.entries(mealWaterByDate)) {
+    if (ml > 0) waterByDate[date] = (waterByDate[date] ?? 0) + ml;
+  }
   const dailyWater = Object.entries(waterByDate)
-    .map(([date, total]) => ({ date, total }))
+    .map(([date, total]) => ({
+      date,
+      total,
+      target: waterTargetForDay(profile.targetWater, workoutsByDate[date] ?? []),
+    }))
     .sort((a, b) => a.date.localeCompare(b.date));
 
   // Body metrics (ascending — first = oldest, last = newest)

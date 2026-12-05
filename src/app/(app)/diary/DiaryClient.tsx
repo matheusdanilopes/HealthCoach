@@ -7,6 +7,7 @@ import MealSection from '@/components/diary/MealSection';
 import dynamic from 'next/dynamic';
 import { Dumbbell, Plus, ChevronLeft, ChevronRight, Trash2, Sparkles, Droplets, Clock } from 'lucide-react';
 import { cn, todayISO, suggestMealType } from '@/lib/utils';
+import { calorieBalance, waterTargetForDay } from '@/lib/calculations';
 import type { FoodLog, MealType, WaterLogEntry } from '@/types';
 import { ALL_MEAL_TYPES } from '@/components/diary/MealTypeSelector';
 
@@ -86,14 +87,15 @@ export default function DiaryClient({ userId, serverDate, targetCalories, target
     navigateTo(d.toISOString().split('T')[0]);
   }
 
-  const { totalCalories, workouts, workoutCalories, net, remaining, pct, isOver, mealLogs, mealHydrationMl } = useMemo(() => {
+  const { totalCalories, workouts, workoutCalories, credited, net, remaining, pct, isOver, mealLogs, mealHydrationMl } = useMemo(() => {
     const positiveLogs = logs.filter((l) => l.calories > 0);
     // Include zero-calorie items (e.g. diet sodas) in meals and hydration, but not in calorie totals
     const nonWorkoutLogs = logs.filter((l) => l.calories >= 0);
     const totalCalories = positiveLogs.reduce((s, l) => s + l.calories, 0);
     const workouts = logs.filter((l) => l.calories < 0);
     const workoutCalories = Math.abs(workouts.reduce((s, l) => s + l.calories, 0));
-    const net = totalCalories - workoutCalories;
+    // Only half of the exercise burn goes back into the budget (calorieBalance).
+    const { net, credited } = calorieBalance(totalCalories, workoutCalories, targetCalories);
     const remaining = targetCalories - net;
     const pct = targetCalories > 0 ? Math.min((net / targetCalories) * 100, 100) : 0;
     const isOver = net > targetCalories;
@@ -107,7 +109,7 @@ export default function DiaryClient({ userId, serverDate, targetCalories, target
       ])
     ) as Record<MealType, FoodLog[]>;
     const mealHydrationMl = nonWorkoutLogs.reduce((s, l) => s + (l.hydration_ml ?? 0), 0);
-    return { totalCalories, workouts, workoutCalories, net, remaining, pct, isOver, mealLogs, mealHydrationMl };
+    return { totalCalories, workouts, workoutCalories, credited, net, remaining, pct, isOver, mealLogs, mealHydrationMl };
   }, [logs, targetCalories]);
 
   const handleFoodAdded = useCallback((log: FoodLog) => {
@@ -175,7 +177,9 @@ export default function DiaryClient({ userId, serverDate, targetCalories, target
   /* Water summary values */
   const directWater = waterLogs.reduce((s, l) => s + l.amount_ml, 0);
   const totalWater = directWater + mealHydrationMl;
-  const waterPct = targetWater > 0 ? Math.min((totalWater / targetWater) * 100, 100) : 0;
+  // Base target plus ~500 ml per hour of the day's workouts.
+  const dayWaterTarget = waterTargetForDay(targetWater, workouts);
+  const waterPct = dayWaterTarget > 0 ? Math.min((totalWater / dayWaterTarget) * 100, 100) : 0;
 
   return (
     <div className="flex flex-col gap-5 pt-7 pb-6 animate-fade-in">
@@ -255,8 +259,11 @@ export default function DiaryClient({ userId, serverDate, targetCalories, target
                 <span className="font-normal opacity-80">{isOver ? 'exc.' : 'rest.'}</span>
               </span>
               {workoutCalories > 0 && (
-                <span className="text-[12px] font-semibold tabular-nums text-orange-500 dark:text-orange-400">
-                  -{workoutCalories.toLocaleString('pt-BR')} kcal 🏋️
+                <span
+                  className="text-[12px] font-semibold tabular-nums text-orange-500 dark:text-orange-400"
+                  title={`Treinos: ${workoutCalories.toLocaleString('pt-BR')} kcal — metade volta para a meta`}
+                >
+                  +{credited.toLocaleString('pt-BR')} kcal 🏋️ (50%)
                 </span>
               )}
             </div>
@@ -310,7 +317,8 @@ export default function DiaryClient({ userId, serverDate, targetCalories, target
               <span className="font-bold tabular-nums text-teal-600 dark:text-teal-400">
                 {totalWater >= 1000 ? `${(totalWater / 1000).toFixed(1)}L` : `${totalWater}ml`}
               </span>
-              {' '}/ {(targetWater / 1000).toFixed(1)}L
+              {' '}/ {(dayWaterTarget / 1000).toFixed(1)}L
+              {dayWaterTarget > targetWater && ` (+${dayWaterTarget - targetWater}ml pelo treino)`}
             </p>
           </div>
           <button

@@ -28,8 +28,10 @@ interface Profile {
 }
 
 interface WeightEntry        { date: string; weight: number }
-interface NutritionEntry     { date: string; calories: number; protein: number }
-interface WaterEntry         { date: string; total: number }
+// calories = eaten; net = eaten − half of the day's workouts (vs. the target)
+interface NutritionEntry     { date: string; calories: number; net: number; protein: number }
+// target = base water target + the day's workout extra
+interface WaterEntry         { date: string; total: number; target: number }
 interface BodyMetricEntry    { date: string; weight: number | null; muscle_mass: number | null; body_fat: number | null; visceral_fat: number | null }
 interface MeasurementEntry   { date: string; waist: number | null; neck: number | null; hips: number | null; chest: number | null; avgArm: number | null; avgThigh: number | null }
 
@@ -259,7 +261,7 @@ export default function HistoryClient({
     const d = fn;
     if (d.length === 0) return { avg: 0, consistencyPct: 0, avgProtein: 0 };
     const avg            = Math.round(d.reduce((s, x) => s + x.calories, 0) / d.length);
-    const consistentDays = d.filter((x) => x.calories <= profile.targetCalories).length;
+    const consistentDays = d.filter((x) => x.net <= profile.targetCalories).length;
     const consistencyPct = Math.round((consistentDays / d.length) * 100);
     const avgProtein     = Math.round(d.reduce((s, x) => s + x.protein, 0) / d.length);
     return { avg, consistencyPct, avgProtein };
@@ -270,10 +272,10 @@ export default function HistoryClient({
     const d = fwat;
     if (d.length === 0) return { avg: 0, goalRate: 0 };
     const avg      = Math.round(d.reduce((s, x) => s + x.total, 0) / d.length);
-    const goalDays = d.filter((x) => x.total >= profile.targetWater).length;
+    const goalDays = d.filter((x) => x.total >= x.target).length;
     const goalRate = Math.round((goalDays / d.length) * 100);
     return { avg, goalRate };
-  }, [fwat, profile.targetWater]);
+  }, [fwat]);
 
   // ── Workout stats ──────────────────────────────────────────────────────
   const workouts = useMemo(() => {
@@ -651,7 +653,8 @@ export default function HistoryClient({
                   content={({ active, payload, label }) => {
                     if (!active || !payload?.length) return null;
                     const cal     = payload[0].value as number;
-                    const deficit = profile.targetCalories - cal;
+                    const net     = (payload[0].payload as NutritionEntry).net;
+                    const deficit = profile.targetCalories - net;
                     return (
                       <div className="bg-white dark:bg-zinc-800 border border-zinc-100 dark:border-zinc-700 rounded-xl px-3 py-2 shadow-lg">
                         <p className="text-zinc-400 text-[10px] mb-0.5">
@@ -672,7 +675,7 @@ export default function HistoryClient({
                   strokeDasharray="4 4" strokeWidth={1} strokeOpacity={0.4} />
                 <Bar dataKey="calories" radius={[3, 3, 0, 0]}>
                   {fn.map((entry, i) => (
-                    <Cell key={i} fill={entry.calories <= profile.targetCalories ? '#10b981' : '#ef4444'} fillOpacity={0.75} />
+                    <Cell key={i} fill={entry.net <= profile.targetCalories ? '#10b981' : '#ef4444'} fillOpacity={0.75} />
                   ))}
                 </Bar>
               </BarChart>
@@ -757,7 +760,7 @@ export default function HistoryClient({
               <ReferenceLine y={profile.targetWater} stroke="#0ea5e9" strokeDasharray="4 4" strokeWidth={1} strokeOpacity={0.4} />
               <Bar dataKey="total" radius={[3, 3, 0, 0]}>
                 {fwat.map((entry, i) => (
-                  <Cell key={i} fill={entry.total >= profile.targetWater ? '#06b6d4' : '#7dd3fc'} fillOpacity={0.8} />
+                  <Cell key={i} fill={entry.total >= entry.target ? '#06b6d4' : '#7dd3fc'} fillOpacity={0.8} />
                 ))}
               </Bar>
             </BarChart>

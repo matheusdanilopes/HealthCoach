@@ -8,6 +8,8 @@ import type { WaterLogEntry } from '@/types';
 interface WaterTrackerProps {
   logs: WaterLogEntry[];
   target: number;
+  /** Target without the day's workout extra; the difference is shown as such. */
+  baseTarget?: number;
   date: string;
   onAdded: (ml: number, createdAt: string) => void;
   mealHydrationMl?: number;
@@ -28,7 +30,7 @@ function timeSince(iso: string): string {
   return m > 0 ? `há ${h}h${m}min` : `há ${h}h`;
 }
 
-export default memo(function WaterTracker({ logs, target, date, onAdded, mealHydrationMl = 0 }: WaterTrackerProps) {
+export default memo(function WaterTracker({ logs, target, baseTarget, date, onAdded, mealHydrationMl = 0 }: WaterTrackerProps) {
   const [loading, setLoading] = useState<number | null>(null);
   const [, setTick]           = useState(0);
 
@@ -37,6 +39,7 @@ export default memo(function WaterTracker({ logs, target, date, onAdded, mealHyd
   const pct      = target > 0 ? Math.min((current / target) * 100, 100) : 0;
   const isDone   = pct >= 100;
   const lastLog  = logs.length > 0 ? logs[logs.length - 1] : undefined;
+  const workoutExtraMl = baseTarget != null ? Math.max(target - baseTarget, 0) : 0;
 
   // Re-render every minute so "há Xmin" stays fresh
   useEffect(() => {
@@ -48,12 +51,12 @@ export default memo(function WaterTracker({ logs, target, date, onAdded, mealHyd
     setLoading(ml);
     const createdAt = new Date().toISOString();
     try {
-      await fetch('/api/water', {
+      const res = await fetch('/api/water', {
         method:  'POST',
         headers: { 'Content-Type': 'application/json' },
         body:    JSON.stringify({ amount_ml: ml, log_date: date }),
       });
-      onAdded(ml, createdAt);
+      if (res.ok) onAdded(ml, createdAt);
     } finally {
       setLoading(null);
     }
@@ -76,6 +79,7 @@ export default memo(function WaterTracker({ logs, target, date, onAdded, mealHyd
               ? 'Meta atingida 🎉'
               : lastLog ? `Último ${timeSince(lastLog.created_at)}` : 'Nenhum registro ainda'}
             {mealHydrationMl > 0 && ` · +${mealHydrationMl} ml das refeições`}
+            {workoutExtraMl > 0 && ` · meta +${workoutExtraMl} ml pelo treino`}
           </p>
         </div>
         <p className="flex-shrink-0 text-[13px] tabular-nums text-zinc-400 dark:text-zinc-500">

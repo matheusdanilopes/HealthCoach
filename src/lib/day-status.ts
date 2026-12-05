@@ -1,5 +1,6 @@
 import { sql } from '@/lib/db';
 import { brazilNDaysAgo } from '@/lib/timezone';
+import { calorieBalance, exerciseWaterMl, workoutMinutesFromName } from '@/lib/calculations';
 
 // Snapshot of one user's day — the single source of numbers for Telegram
 // reminders, daily summaries and the /resumo command.
@@ -17,6 +18,7 @@ export type DayStatus = {
   lastHydrationAt: string | null;
   consumedKcal: number;      // positive food entries
   burnedKcal: number;        // workouts (stored as negative calories)
+  workoutMinutes: number;    // from the workout names ("… · 45min")
   protein: number;
   carbs: number;
   fat: number;
@@ -60,13 +62,13 @@ export async function getDayStatus(userId: string, date: string): Promise<DaySta
   const [water, food] = await Promise.all([
     sql`SELECT amount_ml, created_at FROM water_logs WHERE user_id = ${userId} AND log_date = ${date}`,
     sql`
-      SELECT meal_type, calories, protein, carbs, fat, hydration_ml, created_at
+      SELECT food_name, meal_type, calories, protein, carbs, fat, hydration_ml, created_at
       FROM food_logs WHERE user_id = ${userId} AND log_date = ${date}
     `,
   ]);
 
   type FoodRow = {
-    meal_type: string; calories: number; protein: number | null; carbs: number | null;
+    food_name: string; meal_type: string; calories: number; protein: number | null; carbs: number | null;
     fat: number | null; hydration_ml: number | null; created_at: string;
   };
   const waterRows = water as Array<{ amount_ml: number; created_at: string }>;
@@ -78,6 +80,7 @@ export async function getDayStatus(userId: string, date: string): Promise<DaySta
     lastHydrationAt: null,
     consumedKcal: 0,
     burnedKcal: 0,
+    workoutMinutes: 0,
     protein: 0,
     carbs: 0,
     fat: 0,
@@ -89,6 +92,7 @@ export async function getDayStatus(userId: string, date: string): Promise<DaySta
   for (const f of foodRows) {
     if (f.calories < 0) {
       status.burnedKcal += -f.calories;
+      status.workoutMinutes += workoutMinutesFromName(f.food_name);
       status.hasWorkout = true;
       continue;
     }
@@ -104,6 +108,19 @@ export async function getDayStatus(userId: string, date: string): Promise<DaySta
   }
   status.lastHydrationAt = hydrationTimes.sort().at(-1) ?? null;
   return status;
+}
+
+/** The day's water target: base target plus ~500 ml per hour of workout. */
+export function dayWaterTarget(t: UserTargets, s: Pick<DayStatus, 'workoutMinutes'>): number {
+  return t.waterMl + exerciseWaterMl(s.workoutMinutes);
+}
+
+/**
+ * The day's calories as every screen shows them: consumed minus half of the
+ * exercise burn (see calorieBalance in calculations.ts).
+ */
+export function dayNetKcal(s: Pick<DayStatus, 'consumedKcal' | 'burnedKcal'>): number {
+  return calorieBalance(s.consumedKcal, s.burnedKcal, null).net;
 }
 
 // Days since the last workout entry (0 = today, capped at 14).

@@ -3,6 +3,7 @@ import { getSession, getUserRow } from '@/lib/session';
 import BottomNav from '@/components/layout/BottomNav';
 import ThemeToggle from '@/components/ui/ThemeToggle';
 import { LogoIcon } from '@/components/ui/Logo';
+import { syncTargets } from '@/lib/energy-targets';
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const session = await getSession();
@@ -12,6 +13,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   // request, so pages that need the user row reuse this same query.
   const user = await getUserRow(session.user.id);
   if (user?.target_calories == null) redirect('/register');
+  // Keeps TDEE, calorie and water targets in step with the current formulas
+  // (saved values from older versions are updated on the next visit).
+  await syncTargets(user);
 
   return (
     <div className="min-h-dvh bg-[#f4f4f6] dark:bg-[#0c0c0e]">
