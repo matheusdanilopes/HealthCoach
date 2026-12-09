@@ -7,7 +7,7 @@ import MealSection from '@/components/diary/MealSection';
 import dynamic from 'next/dynamic';
 import { Dumbbell, Plus, ChevronLeft, ChevronRight, Trash2, Sparkles, Droplets, Clock } from 'lucide-react';
 import { cn, todayISO, suggestMealType } from '@/lib/utils';
-import { calorieBalance, waterTargetForDay } from '@/lib/calculations';
+import { calorieBalance, exerciseBurnFromLogs, waterTargetForDay, type ExerciseCreditSettings } from '@/lib/calculations';
 import type { FoodLog, MealType, WaterLogEntry } from '@/types';
 import { ALL_MEAL_TYPES } from '@/components/diary/MealTypeSelector';
 
@@ -28,9 +28,10 @@ interface DiaryClientProps {
   serverDate: string;
   targetCalories: number;
   targetWater: number;
+  creditSettings: ExerciseCreditSettings;
 }
 
-export default function DiaryClient({ userId, serverDate, targetCalories, targetWater }: DiaryClientProps) {
+export default function DiaryClient({ userId, serverDate, targetCalories, targetWater, creditSettings }: DiaryClientProps) {
   const [logs, setLogs] = useState<FoodLog[]>([]);
   const [waterLogs, setWaterLogs] = useState<WaterLogEntry[]>([]);
   const [addFoodOpen, setAddFoodOpen] = useState(false);
@@ -87,15 +88,15 @@ export default function DiaryClient({ userId, serverDate, targetCalories, target
     navigateTo(d.toISOString().split('T')[0]);
   }
 
-  const { totalCalories, workouts, workoutCalories, credited, net, remaining, pct, isOver, mealLogs, mealHydrationMl } = useMemo(() => {
+  const { totalCalories, workouts, workoutCalories, credited, creditPct, net, remaining, pct, isOver, mealLogs, mealHydrationMl } = useMemo(() => {
     const positiveLogs = logs.filter((l) => l.calories > 0);
     // Include zero-calorie items (e.g. diet sodas) in meals and hydration, but not in calorie totals
     const nonWorkoutLogs = logs.filter((l) => l.calories >= 0);
     const totalCalories = positiveLogs.reduce((s, l) => s + l.calories, 0);
     const workouts = logs.filter((l) => l.calories < 0);
-    const workoutCalories = Math.abs(workouts.reduce((s, l) => s + l.calories, 0));
-    // Only half of the exercise burn goes back into the budget (calorieBalance).
-    const { net, credited } = calorieBalance(totalCalories, workoutCalories, targetCalories);
+    // Only part of the exercise burn goes back into the budget (calorieBalance).
+    const { net, credited, creditPct, burned: workoutCalories } =
+      calorieBalance(totalCalories, exerciseBurnFromLogs(workouts), targetCalories, creditSettings);
     const remaining = targetCalories - net;
     const pct = targetCalories > 0 ? Math.min((net / targetCalories) * 100, 100) : 0;
     const isOver = net > targetCalories;
@@ -109,8 +110,8 @@ export default function DiaryClient({ userId, serverDate, targetCalories, target
       ])
     ) as Record<MealType, FoodLog[]>;
     const mealHydrationMl = nonWorkoutLogs.reduce((s, l) => s + (l.hydration_ml ?? 0), 0);
-    return { totalCalories, workouts, workoutCalories, credited, net, remaining, pct, isOver, mealLogs, mealHydrationMl };
-  }, [logs, targetCalories]);
+    return { totalCalories, workouts, workoutCalories, credited, creditPct, net, remaining, pct, isOver, mealLogs, mealHydrationMl };
+  }, [logs, targetCalories, creditSettings]);
 
   const handleFoodAdded = useCallback((log: FoodLog) => {
     setLogs((prev) => [...prev, log]);
@@ -261,9 +262,9 @@ export default function DiaryClient({ userId, serverDate, targetCalories, target
               {workoutCalories > 0 && (
                 <span
                   className="text-[12px] font-semibold tabular-nums text-orange-500 dark:text-orange-400"
-                  title={`Treinos: ${workoutCalories.toLocaleString('pt-BR')} kcal — metade volta para a meta`}
+                  title={`Treinos: ${workoutCalories.toLocaleString('pt-BR')} kcal — ${creditPct}% volta para a meta`}
                 >
-                  +{credited.toLocaleString('pt-BR')} kcal 🏋️ (50%)
+                  +{credited.toLocaleString('pt-BR')} kcal 🏋️ ({creditPct}%)
                 </span>
               )}
             </div>

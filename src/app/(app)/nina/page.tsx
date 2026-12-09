@@ -13,7 +13,7 @@ export default async function NinaPage() {
   const today = brazilToday();
 
   // Totais do dia: as sugestões de pergunta usam o que ainda falta, com a
-  // mesma conta das outras telas (metade do treino volta para a meta e a meta
+  // mesma conta das outras telas (a parte creditada do treino volta para a meta e a meta
   // de água inclui o extra do treino).
   const [profile, day, conversation] = await Promise.all([
     getUserRow(userId),
@@ -32,7 +32,7 @@ export default async function NinaPage() {
     <NinaChat
       profile={profile}
       initialConversation={conversation}
-      initialCalories={dayNetKcal(day)}
+      initialCalories={dayNetKcal(day, toTargets(profile).credit)}
       initialProtein={day.protein}
       initialWater={day.waterMl}
       waterTargetMl={dayWaterTarget(toTargets(profile), day)}

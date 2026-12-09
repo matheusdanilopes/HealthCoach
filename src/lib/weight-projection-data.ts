@@ -7,12 +7,19 @@ import {
   type WeighIn,
   type WeightProjection,
 } from '@/lib/weight-projection';
+import type { ExerciseCreditSettings } from '@/lib/calculations';
 
 // Loads the last N complete days (today is still being logged, so it is left
 // out of the energy balance) and the weigh-ins of the same window, today included.
 export async function getWeightProjection(
   userId: string,
-  opts: { today: string; windowDays: unknown; tdee: number | null; currentWeight: number | null },
+  opts: {
+    today: string;
+    windowDays: unknown;
+    tdee: number | null;
+    currentWeight: number | null;
+    credit?: ExerciseCreditSettings;
+  },
 ): Promise<WeightProjection | null> {
   const windowDays = normalizeProjectionDays(opts.windowDays);
   const start = brazilNDaysAgo(windowDays, opts.today);
@@ -21,7 +28,9 @@ export async function getWeightProjection(
     sql`
       SELECT log_date,
              COALESCE(SUM(calories) FILTER (WHERE calories > 0), 0)  AS consumed,
-             COALESCE(-SUM(calories) FILTER (WHERE calories < 0), 0) AS burned
+             COALESCE(-SUM(calories) FILTER (WHERE calories < 0), 0) AS burned,
+             COALESCE(-SUM(calories) FILTER (WHERE calories < 0 AND exercise_source = 'measured'), 0)
+               AS burned_measured
       FROM food_logs
       WHERE user_id = ${userId} AND log_date >= ${start} AND log_date < ${opts.today}
       GROUP BY log_date
@@ -33,10 +42,12 @@ export async function getWeightProjection(
     `,
   ]);
 
-  const days: DayEnergy[] = (food as Array<{ log_date: string; consumed: number; burned: number }>).map((r) => ({
+  type Row = { log_date: string; consumed: number; burned: number; burned_measured: number };
+  const days: DayEnergy[] = (food as Row[]).map((r) => ({
     date: r.log_date,
     consumed: Number(r.consumed),
     burned: Number(r.burned),
+    burnedMeasured: Number(r.burned_measured),
   }));
   const weighIns: WeighIn[] = (weights as Array<{ date: string; weight: number }>).map((r) => ({
     date: r.date,
@@ -49,5 +60,6 @@ export async function getWeightProjection(
     weighIns,
     tdee: opts.tdee != null ? Number(opts.tdee) : null,
     currentWeight: opts.currentWeight,
+    credit: opts.credit,
   });
 }

@@ -28,6 +28,12 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS custom_tmb integer;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS projection_days integer
   CHECK (projection_days BETWEEN 3 AND 90);
 
+-- % do gasto do treino que volta para a meta do dia (NULL = 50% estimado, 100% medido).
+ALTER TABLE users ADD COLUMN IF NOT EXISTS exercise_credit_estimated smallint
+  CHECK (exercise_credit_estimated BETWEEN 0 AND 100);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS exercise_credit_measured smallint
+  CHECK (exercise_credit_measured BETWEEN 0 AND 100);
+
 CREATE TABLE IF NOT EXISTS food_logs (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -43,6 +49,10 @@ CREATE TABLE IF NOT EXISTS food_logs (
   hydration_source text CHECK (hydration_source = ANY (ARRAY['meal','manual'])),
   hydration_confidence text CHECK (hydration_confidence = ANY (ARRAY['high','medium','low']))
 );
+-- Origem do gasto de um treino (calorias negativas): relógio/FC = 'measured';
+-- IA/MET, passos etc. = 'estimated'; NULL = registro antigo (conta como estimado).
+ALTER TABLE food_logs ADD COLUMN IF NOT EXISTS exercise_source text
+  CHECK (exercise_source = ANY (ARRAY['measured','estimated']));
 CREATE INDEX IF NOT EXISTS idx_food_logs_user_date ON food_logs (user_id, log_date);
 CREATE INDEX IF NOT EXISTS idx_food_logs_hydration ON food_logs (user_id, log_date) WHERE hydration_ml > 0;
 

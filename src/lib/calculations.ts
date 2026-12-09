@@ -150,23 +150,92 @@ export function defaultProteinTarget(opts: {
 }
 
 // ── Exercise in the day's balance ───────────────────────────────────────────
-// Only half of the logged exercise burn goes back into the day's budget:
+// Only part of the logged exercise burn goes back into the day's budget:
 // exercise estimates run high and part of the burn is offset by eating more
-// and moving less the rest of the day.
-export const EXERCISE_CREDIT_FACTOR = 0.5;
+// and moving less the rest of the day. How much depends on where the number
+// came from, and the user can change both percentages in the Profile:
+//  • measured  — smartwatch kcal or average heart rate (default 100%);
+//  • estimated — everything else: AI/MET tables, steps, Treinos IA (default 50%).
+export type ExerciseSource = 'measured' | 'estimated';
 
-export function exerciseCredit(burnedKcal: number): number {
-  return Math.round(Math.max(burnedKcal, 0) * EXERCISE_CREDIT_FACTOR);
+export interface ExerciseCreditSettings {
+  estimatedPct: number;
+  measuredPct: number;
+}
+
+export const DEFAULT_EXERCISE_CREDIT: ExerciseCreditSettings = { estimatedPct: 50, measuredPct: 100 };
+export const EXERCISE_CREDIT_OPTIONS = [0, 25, 50, 75, 100] as const;
+
+/** Burn split by source. A plain number counts as estimated. */
+export interface ExerciseBurn {
+  estimated: number;
+  measured: number;
+}
+
+export function normalizeCreditPct(value: unknown, fallback: number): number {
+  if (value == null || value === '') return fallback;
+  const n = Number(value);
+  return Number.isFinite(n) ? Math.min(Math.max(Math.round(n), 0), 100) : fallback;
+}
+
+/** The user's credit settings from the users row (NULL columns = defaults). */
+export function exerciseCreditSettings(row?: {
+  exercise_credit_estimated?: unknown;
+  exercise_credit_measured?: unknown;
+} | null): ExerciseCreditSettings {
+  return {
+    estimatedPct: normalizeCreditPct(row?.exercise_credit_estimated, DEFAULT_EXERCISE_CREDIT.estimatedPct),
+    measuredPct: normalizeCreditPct(row?.exercise_credit_measured, DEFAULT_EXERCISE_CREDIT.measuredPct),
+  };
+}
+
+export function normalizeExerciseSource(value: unknown): ExerciseSource | null {
+  return value === 'measured' || value === 'estimated' ? value : null;
+}
+
+function toBurn(burn: number | ExerciseBurn): ExerciseBurn {
+  return typeof burn === 'number'
+    ? { estimated: Math.max(burn, 0), measured: 0 }
+    : { estimated: Math.max(burn.estimated, 0), measured: Math.max(burn.measured, 0) };
+}
+
+/** Splits the day's workout entries (negative calories) by source. */
+export function exerciseBurnFromLogs(
+  logs: ReadonlyArray<{ calories: number; exercise_source?: string | null }>,
+): ExerciseBurn {
+  const burn: ExerciseBurn = { estimated: 0, measured: 0 };
+  for (const l of logs) {
+    if (l.calories >= 0) continue;
+    if (l.exercise_source === 'measured') burn.measured += -l.calories;
+    else burn.estimated += -l.calories;
+  }
+  return burn;
+}
+
+export function exerciseCredit(
+  burn: number | ExerciseBurn,
+  settings: ExerciseCreditSettings = DEFAULT_EXERCISE_CREDIT,
+): number {
+  const b = toBurn(burn);
+  return Math.round((b.estimated * settings.estimatedPct + b.measured * settings.measuredPct) / 100);
 }
 
 /** The day's calorie balance, the same on every screen. */
-export function calorieBalance(consumed: number, burned: number, target: number | null) {
-  const credited = exerciseCredit(burned);
+export function calorieBalance(
+  consumed: number,
+  burn: number | ExerciseBurn,
+  target: number | null,
+  settings: ExerciseCreditSettings = DEFAULT_EXERCISE_CREDIT,
+) {
+  const b = toBurn(burn);
+  const burned = b.estimated + b.measured;
+  const credited = exerciseCredit(b, settings);
   const net = consumed - credited;
   return {
     consumed,
-    burned: Math.max(burned, 0),
+    burned,
     credited,                       // exercise kcal added back to the budget
+    creditPct: burned > 0 ? Math.round((credited / burned) * 100) : 0,
     net,                            // consumed − credited
     budget: target != null ? target + credited : null,
     remaining: target != null ? target - net : null,

@@ -40,7 +40,7 @@ function dayMetrics(t: UserTargets, s: DayStatus): Metric[] {
   });
 
   if (t.calories) {
-    const net = dayNetKcal(s);
+    const net = dayNetKcal(s, t.credit);
     const ratio = net / t.calories;
     const verdict = ratio > 1.1 ? ' — acima da meta' : ratio < 0.8 ? ' — abaixo da meta' : '';
     metrics.push({
@@ -161,7 +161,7 @@ export function buildMealMessage(t: UserTargets, s: DayStatus, meal: MealKey, us
 
   const lines = [title];
   if (s.consumedKcal > 0 && t.calories) {
-    const left = t.calories - dayNetKcal(s);
+    const left = t.calories - dayNetKcal(s, t.credit);
     lines.push(`Até agora: <b>${int(s.consumedKcal)}</b> de ${int(t.calories)} kcal${left > 0 ? ` (restam ${int(left)})` : ''}.`);
   } else if (s.consumedKcal === 0) {
     lines.push('Nenhuma refeição registrada hoje ainda.');

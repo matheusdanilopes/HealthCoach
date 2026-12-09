@@ -1,5 +1,5 @@
 import { sql } from '@/lib/db';
-import { calorieBalance, defaultProteinTarget, waterTargetForDay } from '@/lib/calculations';
+import { calorieBalance, defaultProteinTarget, exerciseBurnFromLogs, exerciseCreditSettings, waterTargetForDay } from '@/lib/calculations';
 import { brazilToday, brazilNDaysAgo, brazilHour, brazilMinute } from '@/lib/timezone';
 import { HISTORY_TOOL_NAME, pastConversationsContext, recentDaysContext, weekday } from '@/lib/chat/history';
 
@@ -64,6 +64,7 @@ interface FoodLogRow {
   carbs: number | null;
   fat: number | null;
   hydration_ml: number | null;
+  exercise_source?: string | null;
 }
 
 interface WaterLogRow {
@@ -116,11 +117,10 @@ export async function buildDynamicContext(userId: string, intent: ChatIntent, co
   // Phase 1: always fetch profile, today, the last 7 days and the memory
   const [[profileData], todayLogsData, todayWaterData, recentDays, memory] = await Promise.all([
     sql`
-      SELECT full_name, current_weight, height_cm, target_calories, target_protein_g, target_water_ml, tdee
-      FROM users WHERE id = ${userId}
+      SELECT * FROM users WHERE id = ${userId}
     `,
     sql`
-      SELECT food_name, meal_type, calories, protein, carbs, fat, hydration_ml
+      SELECT food_name, meal_type, calories, protein, carbs, fat, hydration_ml, exercise_source
       FROM food_logs WHERE user_id = ${userId} AND log_date = ${today}
     `,
     sql`SELECT amount_ml FROM water_logs WHERE user_id = ${userId} AND log_date = ${today}`,
@@ -154,15 +154,20 @@ export async function buildDynamicContext(userId: string, intent: ChatIntent, co
   const todayProt  = Math.round(todayFood.reduce((s, l) => s + (l.protein ?? 0), 0));
   const todayCarbs = Math.round(todayFood.reduce((s, l) => s + (l.carbs ?? 0), 0));
   const todayFat   = Math.round(todayFood.reduce((s, l) => s + (l.fat ?? 0), 0));
-  const workoutKcal = Math.abs(allLogs.filter(l => l.calories < 0).reduce((s, l) => s + l.calories, 0));
   const manualWater = (todayWaterData as WaterLogRow[]).reduce((s, l) => s + l.amount_ml, 0);
   // Include zero-calorie beverages (diet sodas etc.) in hydration
   const foodWater   = allLogs.filter(l => l.calories >= 0).reduce((s, l) => s + (l.hydration_ml ?? 0), 0);
   const todayWater  = manualWater + foodWater;
 
-  // Same balance as the diary: half of the workout burn goes back into the
-  // budget, and the water target gets ~500 ml per hour of workout.
-  const { credited: workoutCredit, remaining } = calorieBalance(todayCal, workoutKcal, targetCal);
+  // Same balance as the diary: the credited part of the workout burn (Profile
+  // settings, by source) goes back into the budget, and the water target gets
+  // ~500 ml per hour of workout.
+  const {
+    burned: workoutKcal,
+    credited: workoutCredit,
+    creditPct: workoutCreditPct,
+    remaining,
+  } = calorieBalance(todayCal, exerciseBurnFromLogs(allLogs), targetCal, exerciseCreditSettings(profileData));
   const remainCal  = remaining ?? 0;
   const targetWater = waterTargetForDay(baseWater, allLogs);
   const remainProt = Math.max(0, targetProt - todayProt);
@@ -173,7 +178,7 @@ export async function buildDynamicContext(userId: string, intent: ChatIntent, co
   let ctx = `DATA DE HOJE: ${today} (${weekday(today)}) | AGORA: ${String(hour).padStart(2, '0')}:${String(brazilMinute()).padStart(2, '0')} (${period})
 PERFIL: ${firstName} | Peso: ${profileData?.current_weight ?? '?'}kg | Objetivo: ${goal}
 META DIÁRIA: ${targetCal}kcal | Proteína: ${targetProt}g | Água: ${targetWater}ml
-HOJE: ${todayCal}kcal | ${todayProt}g prot | ${todayCarbs}g carbs | ${todayFat}g gord${workoutKcal > 0 ? ` | ${workoutKcal}kcal queimadas em treino (${workoutCredit}kcal, 50%, voltam para a meta)` : ''}
+HOJE: ${todayCal}kcal | ${todayProt}g prot | ${todayCarbs}g carbs | ${todayFat}g gord${workoutKcal > 0 ? ` | ${workoutKcal}kcal queimadas em treino (${workoutCredit}kcal, ${workoutCreditPct}%, voltam para a meta)` : ''}
 RESTANTE: ${remainCal}kcal | ${remainProt}g prot
 ÁGUA HOJE: ${todayWater}ml/${targetWater}ml (${waterPct}%)${targetWater > baseWater ? ` — meta inclui +${targetWater - baseWater}ml pelo treino` : ''}`;
 

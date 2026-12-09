@@ -13,6 +13,9 @@ export interface Profile {
   target_water_ml: number;
   // Days analysed by the dashboard weight projection (NULL = default).
   projection_days?: number | null;
+  // % of the workout burn credited back to the day's target (NULL = default).
+  exercise_credit_estimated?: number | null;
+  exercise_credit_measured?: number | null;
 }
 
 export interface FoodLog {
@@ -28,6 +31,8 @@ export interface FoodLog {
   hydration_ml: number;
   hydration_source: 'meal' | 'manual' | null;
   hydration_confidence: 'high' | 'medium' | 'low' | null;
+  // Workouts only (negative calories): where the burn came from. NULL = estimated.
+  exercise_source?: 'measured' | 'estimated' | null;
 }
 
 export interface WaterLog {
