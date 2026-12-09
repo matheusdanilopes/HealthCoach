@@ -195,6 +195,7 @@ export async function POST(req: Request) {
       const met = Math.round((smartwatchKcal / (weight * (durationMinutes / 60))) * 10) / 10;
       return NextResponse.json({
         source: 'smartwatch',
+        exerciseSource: 'measured',
         estimatedCalories: estimated,
         grossCalories: smartwatchKcal,
         restingCalories: smartwatchKcal - estimated,
@@ -327,6 +328,9 @@ export async function POST(req: Request) {
 
     return NextResponse.json({
       source: 'ai',
+      // Relógio ou FC média ancoram a estimativa: conta como gasto medido,
+      // que tem um crédito próprio na meta do dia (Perfil).
+      exerciseSource: smartwatchKcal || heartRate ? 'measured' : 'estimated',
       estimatedCalories: estimated,
       grossCalories: gross,
       restingCalories: gross - estimated,

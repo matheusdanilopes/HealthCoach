@@ -152,6 +152,7 @@ function AddWorkoutModalBody({ open, onClose, date, onAdded }: AddWorkoutModalPr
         }),
         meal_type: 'snack',
         calories: -calories,
+        exercise_source: result?.exerciseSource ?? 'estimated',
         log_date: date,
       });
       pushRecentType(type.value);

@@ -13,7 +13,7 @@ export async function GET(req: Request) {
   const [foodData, waterData] = await Promise.all([
     sql`
       SELECT id, user_id, food_name, meal_type, calories, protein, carbs, fat,
-             hydration_ml, hydration_source, hydration_confidence, created_at
+             hydration_ml, hydration_source, hydration_confidence, exercise_source, created_at
       FROM food_logs
       WHERE user_id = ${session.user.id} AND log_date = ${date}
       ORDER BY created_at

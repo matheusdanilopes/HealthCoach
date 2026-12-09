@@ -3,8 +3,9 @@ import { auth } from '@/auth';
 import { insertInto, sql, updateWhere } from '@/lib/db';
 import { brazilToday } from '@/lib/timezone';
 import { detectBeverage } from '@/lib/beverages';
+import { normalizeExerciseSource } from '@/lib/calculations';
 
-const FOOD_FIELDS = 'id, food_name, meal_type, calories, protein, carbs, fat, hydration_ml, hydration_source, hydration_confidence, created_at';
+const FOOD_FIELDS = 'id, food_name, meal_type, calories, protein, carbs, fat, hydration_ml, hydration_source, hydration_confidence, exercise_source, created_at';
 
 function resolveHydration(
   foodName: string,
@@ -38,7 +39,7 @@ export async function POST(req: Request) {
 
   const {
     food_name, meal_type, calories, protein, carbs, fat, log_date,
-    hydration_ml, hydration_source, hydration_confidence,
+    hydration_ml, hydration_source, hydration_confidence, exercise_source,
   } = await req.json();
   const date = log_date ?? brazilToday();
 
@@ -53,6 +54,8 @@ export async function POST(req: Request) {
     carbs: carbs ?? null,
     fat: fat ?? null,
     log_date: date,
+    // Only workouts (negative calories) carry the source of the burn.
+    exercise_source: Number(calories) < 0 ? normalizeExerciseSource(exercise_source) : null,
   };
 
   try {

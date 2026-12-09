@@ -20,6 +20,8 @@ import {
   RotateCcw,
   Send,
   TrendingDown,
+  Flame,
+  Watch,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import {
@@ -31,6 +33,8 @@ import {
   isFormulaTarget,
   normalizeActivityLevel,
   ACTIVITY_MULTIPLIERS,
+  EXERCISE_CREDIT_OPTIONS,
+  exerciseCreditSettings,
   type ActivityLevel,
 } from '@/lib/calculations';
 import {
@@ -177,6 +181,10 @@ export default function ProfileClient({ profile, userId, email }: ProfileClientP
     String(normalizeProjectionDays(profile?.projection_days ?? DEFAULT_PROJECTION_DAYS))
   );
 
+  // Share of the workout burn credited back to the day's target, by source
+  const [creditEstimated, setCreditEstimated] = useState(() => exerciseCreditSettings(profile).estimatedPct);
+  const [creditMeasured, setCreditMeasured] = useState(() => exerciseCreditSettings(profile).measuredPct);
+
   // UI states
   const [loading, setLoading] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -265,6 +273,8 @@ export default function ProfileClient({ profile, userId, email }: ProfileClientP
         customTargetCalories: isMetaManual && metaNum > 0 ? metaNum : null,
         targetProtein: targetProtein ? Number(targetProtein) : null,
         projectionDays: normalizeProjectionDays(projectionDays),
+        exerciseCreditEstimated: creditEstimated,
+        exerciseCreditMeasured: creditMeasured,
       }),
     });
     setLoading(false);
@@ -547,6 +557,31 @@ export default function ProfileClient({ profile, userId, email }: ProfileClientP
           </div>
         </SectionCard>
 
+        {/* Treinos na meta */}
+        <SectionCard title="Treinos na meta">
+          <div className="flex flex-col gap-4">
+            <CreditPicker
+              icon={<Flame size={13} className="text-orange-500 dark:text-orange-400" />}
+              label="Gasto estimado"
+              help="IA, tabela de MET, passos e Treinos IA."
+              value={creditEstimated}
+              onChange={setCreditEstimated}
+            />
+            <CreditPicker
+              icon={<Watch size={13} className="text-sky-500 dark:text-sky-400" />}
+              label="Gasto medido"
+              help="Kcal do relógio ou frequência cardíaca média informada."
+              value={creditMeasured}
+              onChange={setCreditMeasured}
+            />
+            <p className="text-[10px] text-zinc-400 dark:text-zinc-500">
+              Quanto do gasto do treino volta para a meta de calorias do dia. Relógios e estimativas costumam
+              exagerar e parte do gasto é compensada no resto do dia; se o peso cair mais devagar que o
+              esperado, reduza o percentual.
+            </p>
+          </div>
+        </SectionCard>
+
         {/* Projeção de peso */}
         <SectionCard title="Projeção de peso">
           <div className="flex flex-col gap-2.5">
@@ -722,6 +757,54 @@ export default function ProfileClient({ profile, userId, email }: ProfileClientP
           </button>
         </div>
       </div>
+    </div>
+  );
+}
+
+function CreditPicker({
+  icon,
+  label,
+  help,
+  value,
+  onChange,
+}: {
+  icon: ReactNode;
+  label: string;
+  help: string;
+  value: number;
+  onChange: (pct: number) => void;
+}) {
+  return (
+    <div className="flex flex-col gap-2" role="radiogroup" aria-label={`${label}: % que volta para a meta`}>
+      <div className="flex items-center gap-2">
+        {icon}
+        <span className="text-[11px] font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-widest">
+          {label}
+        </span>
+      </div>
+      <div className="grid grid-cols-5 gap-2">
+        {EXERCISE_CREDIT_OPTIONS.map((pct) => {
+          const isSelected = value === pct;
+          return (
+            <button
+              key={pct}
+              type="button"
+              role="radio"
+              aria-checked={isSelected}
+              onClick={() => onChange(pct)}
+              className={cn(
+                'h-11 rounded-xl border text-[13px] font-semibold tabular-nums transition-all duration-150 active:scale-[0.97]',
+                isSelected
+                  ? 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800/60 text-emerald-700 dark:text-emerald-400'
+                  : 'bg-zinc-50/80 dark:bg-zinc-800/40 border-zinc-200/80 dark:border-zinc-700/40 text-zinc-600 dark:text-zinc-400 hover:border-zinc-300 dark:hover:border-zinc-600'
+              )}
+            >
+              {pct}%
+            </button>
+          );
+        })}
+      </div>
+      <p className="text-[10px] text-zinc-400 dark:text-zinc-500">{help}</p>
     </div>
   );
 }

@@ -28,7 +28,7 @@ interface Profile {
 }
 
 interface WeightEntry        { date: string; weight: number }
-// calories = eaten; net = eaten − half of the day's workouts (vs. the target)
+// calories = eaten; net = eaten − the credited part of the day's workouts (vs. the target)
 interface NutritionEntry     { date: string; calories: number; net: number; protein: number }
 // target = base water target + the day's workout extra
 interface WaterEntry         { date: string; total: number; target: number }

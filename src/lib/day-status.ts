@@ -1,6 +1,13 @@
 import { sql } from '@/lib/db';
 import { brazilNDaysAgo } from '@/lib/timezone';
-import { calorieBalance, exerciseWaterMl, workoutMinutesFromName } from '@/lib/calculations';
+import {
+  calorieBalance,
+  exerciseCreditSettings,
+  exerciseWaterMl,
+  workoutMinutesFromName,
+  DEFAULT_EXERCISE_CREDIT,
+  type ExerciseCreditSettings,
+} from '@/lib/calculations';
 
 // Snapshot of one user's day — the single source of numbers for Telegram
 // reminders, daily summaries and the /resumo command.
@@ -10,6 +17,7 @@ export type UserTargets = {
   calories: number | null;
   protein: number | null;
   waterMl: number;
+  credit: ExerciseCreditSettings; // % of the workout burn credited back to the target
 };
 
 export type DayStatus = {
@@ -18,6 +26,7 @@ export type DayStatus = {
   lastHydrationAt: string | null;
   consumedKcal: number;      // positive food entries
   burnedKcal: number;        // workouts (stored as negative calories)
+  burnedMeasuredKcal: number; // part of burnedKcal measured by watch / heart rate
   workoutMinutes: number;    // from the workout names ("… · 45min")
   protein: number;
   carbs: number;
@@ -31,6 +40,8 @@ type ProfileRow = {
   target_calories?: number | string | null;
   target_protein_g?: number | string | null;
   target_water_ml?: number | string | null;
+  exercise_credit_estimated?: number | string | null;
+  exercise_credit_measured?: number | string | null;
 };
 
 const num = (v: unknown): number | null => {
@@ -44,6 +55,7 @@ export function toTargets(p: ProfileRow | null): UserTargets {
     calories:  num(p?.target_calories),
     protein:   num(p?.target_protein_g),
     waterMl:   num(p?.target_water_ml) ?? 2500,
+    credit:    exerciseCreditSettings(p),
   };
 }
 
@@ -62,14 +74,14 @@ export async function getDayStatus(userId: string, date: string): Promise<DaySta
   const [water, food] = await Promise.all([
     sql`SELECT amount_ml, created_at FROM water_logs WHERE user_id = ${userId} AND log_date = ${date}`,
     sql`
-      SELECT food_name, meal_type, calories, protein, carbs, fat, hydration_ml, created_at
+      SELECT food_name, meal_type, calories, protein, carbs, fat, hydration_ml, exercise_source, created_at
       FROM food_logs WHERE user_id = ${userId} AND log_date = ${date}
     `,
   ]);
 
   type FoodRow = {
     food_name: string; meal_type: string; calories: number; protein: number | null; carbs: number | null;
-    fat: number | null; hydration_ml: number | null; created_at: string;
+    fat: number | null; hydration_ml: number | null; exercise_source: string | null; created_at: string;
   };
   const waterRows = water as Array<{ amount_ml: number; created_at: string }>;
   const foodRows  = food as FoodRow[];
@@ -80,6 +92,7 @@ export async function getDayStatus(userId: string, date: string): Promise<DaySta
     lastHydrationAt: null,
     consumedKcal: 0,
     burnedKcal: 0,
+    burnedMeasuredKcal: 0,
     workoutMinutes: 0,
     protein: 0,
     carbs: 0,
@@ -92,6 +105,7 @@ export async function getDayStatus(userId: string, date: string): Promise<DaySta
   for (const f of foodRows) {
     if (f.calories < 0) {
       status.burnedKcal += -f.calories;
+      if (f.exercise_source === 'measured') status.burnedMeasuredKcal += -f.calories;
       status.workoutMinutes += workoutMinutesFromName(f.food_name);
       status.hasWorkout = true;
       continue;
@@ -116,11 +130,24 @@ export function dayWaterTarget(t: UserTargets, s: Pick<DayStatus, 'workoutMinute
 }
 
 /**
- * The day's calories as every screen shows them: consumed minus half of the
- * exercise burn (see calorieBalance in calculations.ts).
+ * The day's calories as every screen shows them: consumed minus the credited
+ * part of the exercise burn (see calorieBalance in calculations.ts).
  */
-export function dayNetKcal(s: Pick<DayStatus, 'consumedKcal' | 'burnedKcal'>): number {
-  return calorieBalance(s.consumedKcal, s.burnedKcal, null).net;
+export function dayNetKcal(
+  s: Pick<DayStatus, 'consumedKcal' | 'burnedKcal' | 'burnedMeasuredKcal'>,
+  credit: ExerciseCreditSettings = DEFAULT_EXERCISE_CREDIT,
+): number {
+  const burn = { estimated: s.burnedKcal - s.burnedMeasuredKcal, measured: s.burnedMeasuredKcal };
+  return calorieBalance(s.consumedKcal, burn, null, credit).net;
+}
+
+/** Share (0–100) of the day's workout burn credited back to the target. */
+export function dayCreditPct(
+  s: Pick<DayStatus, 'consumedKcal' | 'burnedKcal' | 'burnedMeasuredKcal'>,
+  credit: ExerciseCreditSettings = DEFAULT_EXERCISE_CREDIT,
+): number {
+  const burn = { estimated: s.burnedKcal - s.burnedMeasuredKcal, measured: s.burnedMeasuredKcal };
+  return calorieBalance(s.consumedKcal, burn, null, credit).creditPct;
 }
 
 // Days since the last workout entry (0 = today, capped at 14).

@@ -3,7 +3,7 @@ import { getSession } from '@/lib/session';
 import { sql } from '@/lib/db';
 import { subDays } from 'date-fns';
 import { formatDate } from '@/lib/utils';
-import { calorieBalance, waterTargetForDay } from '@/lib/calculations';
+import { calorieBalance, exerciseBurnFromLogs, exerciseCreditSettings, waterTargetForDay } from '@/lib/calculations';
 import HistoryClient from './HistoryClient';
 
 export default async function HistoryPage() {
@@ -22,15 +22,14 @@ export default async function HistoryPage() {
     bodyMeasurementsData,
   ] = await Promise.all([
     sql`
-      SELECT target_calories, target_protein_g, target_water_ml, current_weight
-      FROM users WHERE id = ${userId}
+      SELECT * FROM users WHERE id = ${userId}
     `,
     sql`
       SELECT log_date, calories, protein, hydration_ml FROM food_logs
       WHERE user_id = ${userId} AND log_date >= ${ninetyDaysAgo} AND calories >= 0
     `,
     sql`
-      SELECT log_date, food_name, calories FROM food_logs
+      SELECT log_date, food_name, calories, exercise_source FROM food_logs
       WHERE user_id = ${userId} AND log_date >= ${ninetyDaysAgo} AND calories < 0
     `,
     sql`
@@ -71,19 +70,23 @@ export default async function HistoryPage() {
   }
 
   // Workouts by date (burn and entries, for the balance and the water extra)
-  const workoutsByDate: Record<string, Array<{ food_name: string; calories: number }>> = {};
+  const workoutsByDate: Record<string, Array<{ food_name: string; calories: number; exercise_source: string | null }>> = {};
   for (const w of workoutData) {
-    (workoutsByDate[w.log_date] ??= []).push({ food_name: w.food_name, calories: Number(w.calories) });
+    (workoutsByDate[w.log_date] ??= []).push({
+      food_name: w.food_name,
+      calories: Number(w.calories),
+      exercise_source: w.exercise_source ?? null,
+    });
   }
-  const burnedOn = (date: string) =>
-    -(workoutsByDate[date] ?? []).reduce((s, w) => s + w.calories, 0);
+  const burnedOn = (date: string) => exerciseBurnFromLogs(workoutsByDate[date] ?? []);
+  const creditSettings = exerciseCreditSettings(profileData);
 
-  // calories = eaten; net = eaten − half of the workouts (same as the diary)
+  // calories = eaten; net = eaten − the credited part of the workouts (same as the diary)
   const dailyNutrition = Object.entries(foodByDate)
     .map(([date, d]) => ({
       date,
       calories: Math.round(d.calories),
-      net: Math.round(calorieBalance(d.calories, burnedOn(date), null).net),
+      net: Math.round(calorieBalance(d.calories, burnedOn(date), null, creditSettings).net),
       protein: Math.round(d.protein),
     }))
     .sort((a, b) => a.date.localeCompare(b.date));

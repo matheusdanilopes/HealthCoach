@@ -7,6 +7,8 @@ import { ErrorText, StepHeader } from './ui';
 
 export interface WorkoutAnalysis {
   source?: 'ai' | 'smartwatch';
+  // measured = smartwatch kcal or average heart rate; it has its own credit in the day's target.
+  exerciseSource?: 'measured' | 'estimated';
   estimatedCalories: number;
   grossCalories?: number;
   restingCalories?: number;
@@ -145,6 +147,11 @@ export function WorkoutResult({
             que a sua TMB já conta.
           </p>
         ) : null}
+        <p className="text-[11px] text-emerald-700/70 dark:text-emerald-300/60 mt-1.5 leading-snug">
+          {result.exerciseSource === 'measured'
+            ? 'Gasto medido (relógio ou FC): volta para a meta com o % de treinos medidos do Perfil.'
+            : 'Gasto estimado: volta para a meta com o % de treinos estimados do Perfil.'}
+        </p>
       </CaloriesCard>
 
       <div className="grid grid-cols-3 gap-2">

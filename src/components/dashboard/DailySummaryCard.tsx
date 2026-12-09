@@ -3,14 +3,17 @@
 import { memo, useMemo } from 'react';
 import { Flame, Utensils } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { calorieBalance } from '@/lib/calculations';
+import { calorieBalance, type ExerciseBurn, type ExerciseCreditSettings } from '@/lib/calculations';
 
 const MACRO_SPLIT = { protein: 0.3, carbs: 0.4, fat: 0.3 };
 const KCAL_PER_G  = { protein: 4,   carbs: 4,   fat: 9   };
 
 interface DailySummaryCardProps {
   consumed: number;
-  burned: number;
+  /** Workout burn split by source (measured = watch/heart rate). */
+  burned: ExerciseBurn;
+  /** % of each kind of burn credited back to the target (Profile). */
+  creditSettings: ExerciseCreditSettings;
   target: number;
   protein: number;
   carbs: number;
@@ -99,7 +102,8 @@ const MacroStat = memo(function MacroStat({
 
 export default memo(function DailySummaryCard({
   consumed,
-  burned,
+  burned: burn,
+  creditSettings,
   target,
   protein,
   carbs,
@@ -108,8 +112,8 @@ export default memo(function DailySummaryCard({
   proteinTarget,
   isToday,
 }: DailySummaryCardProps) {
-  // Only half of the exercise burn goes back into the budget (calorieBalance).
-  const { net, credited } = calorieBalance(consumed, burned, target);
+  // Only part of the exercise burn goes back into the budget (calorieBalance).
+  const { net, credited, burned, creditPct } = calorieBalance(consumed, burn, target, creditSettings);
   const remaining = target - net;
   const isOver    = remaining < 0;
   const pct       = target > 0 ? Math.min(net / target, 1) : 0;
@@ -200,7 +204,7 @@ export default memo(function DailySummaryCard({
             label="queimadas"
             value={burned}
             iconClass="bg-orange-50 dark:bg-orange-950/40 text-orange-500 dark:text-orange-400"
-            hint={credited > 0 ? `+${fmt(credited)} na meta (50%)` : undefined}
+            hint={credited > 0 ? `+${fmt(credited)} na meta (${creditPct}%)` : undefined}
           />
         </div>
 

@@ -13,7 +13,7 @@ import WaterTracker from '@/components/dashboard/WaterTracker';
 import WeightProjectionCard from '@/components/dashboard/WeightProjectionCard';
 import type { WeightProjection } from '@/lib/weight-projection';
 import { cn, todayISO, suggestMealType } from '@/lib/utils';
-import { defaultProteinTarget, waterTargetForDay } from '@/lib/calculations';
+import { defaultProteinTarget, exerciseBurnFromLogs, exerciseCreditSettings, waterTargetForDay } from '@/lib/calculations';
 import type { FoodLog, MealType, Profile, WaterLogEntry } from '@/types';
 
 // The modals are large (camera, voice, AI flows) and are never visible on the
@@ -91,6 +91,10 @@ export default function DashboardClient({
 
   const isToday = selectedDate === todayISO();
   const targetCalories = profile?.target_calories ?? 2000;
+  const creditSettings = useMemo(
+    () => exerciseCreditSettings(profile),
+    [profile],
+  );
   const proteinTarget = profile?.target_protein_g ?? defaultProteinTarget({
     weight: profile?.current_weight, heightCm: profile?.height_cm, targetCalories,
   });
@@ -116,9 +120,7 @@ export default function DashboardClient({
 
   const { workoutBurned, stats } = useMemo(() => {
     const positiveLogs = foodLogs.filter((l) => l.calories > 0);
-    const workoutBurned = Math.abs(
-      foodLogs.filter((l) => l.calories < 0).reduce((s, l) => s + l.calories, 0)
-    );
+    const workoutBurned = exerciseBurnFromLogs(foodLogs);
     return {
       workoutBurned,
       stats: {
@@ -195,6 +197,7 @@ export default function DashboardClient({
         <DailySummaryCard
           consumed={stats.calories}
           burned={workoutBurned}
+          creditSettings={creditSettings}
           target={targetCalories}
           protein={stats.protein}
           carbs={stats.carbs}

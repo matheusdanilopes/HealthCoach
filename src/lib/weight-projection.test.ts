@@ -35,6 +35,17 @@ test('superávit, contando metade do treino como gasto extra', () => {
   assert.equal(p.avgBalanceKcal, 650); // 3300 − 150 (50% de 300) − 2500
 });
 
+test('treino medido e configuração do Perfil entram no balanço', () => {
+  const measured = days(7, 3300, 300).map((d) => ({ ...d, burnedMeasured: 200 }));
+  const p = projectWeight({ windowDays: 7, days: measured, weighIns: [], tdee: 2500, currentWeight: 70 })!;
+  assert.equal(p.avgBalanceKcal, 550); // 3300 − (50% de 100 + 100% de 200) − 2500
+  const custom = projectWeight({
+    windowDays: 7, days: measured, weighIns: [], tdee: 2500, currentWeight: 70,
+    credit: { estimatedPct: 0, measuredPct: 50 },
+  })!;
+  assert.equal(custom.avgBalanceKcal, 700); // 3300 − (0 + 50% de 200) − 2500
+});
+
 test('balanço próximo de zero → estável', () => {
   const p = projectWeight({ windowDays: 7, days: days(7, 2520), weighIns: [], tdee: 2500, currentWeight: 70 })!;
   assert.equal(p.direction, 'stable');

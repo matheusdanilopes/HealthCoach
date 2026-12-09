@@ -5,6 +5,7 @@ import { brazilToday } from '@/lib/timezone';
 import { getLatestWeight } from '@/lib/weight';
 import { getWeightProjection } from '@/lib/weight-projection-data';
 import { normalizeProjectionDays } from '@/lib/weight-projection';
+import { exerciseCreditSettings } from '@/lib/calculations';
 import DashboardClient from './DashboardClient';
 import type { FoodLog, WaterLogEntry } from '@/types';
 
@@ -30,7 +31,7 @@ export default async function DashboardPage() {
     `,
     sql`
       SELECT id, user_id, food_name, meal_type, calories, protein, carbs, fat,
-             hydration_ml, hydration_source, hydration_confidence, created_at
+             hydration_ml, hydration_source, hydration_confidence, exercise_source, created_at
       FROM food_logs
       WHERE user_id = ${userId} AND log_date = ${today}
       ORDER BY created_at
@@ -48,6 +49,7 @@ export default async function DashboardPage() {
     windowDays: projectionDays,
     tdee: profile?.tdee ?? null,
     currentWeight: latestWeight || null,
+    credit: exerciseCreditSettings(profile),
   }).catch((err) => {
     console.error('[dashboard] weight projection failed:', err instanceof Error ? err.message : err);
     return null;

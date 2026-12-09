@@ -9,6 +9,9 @@ import {
   calculateWaterTarget,
   calorieBalance,
   defaultProteinTarget,
+  exerciseBurnFromLogs,
+  exerciseCredit,
+  exerciseCreditSettings,
   exerciseWaterMl,
   isFormulaTarget,
   netExerciseKcal,
@@ -86,6 +89,42 @@ test('day balance credits half of the exercise burn', () => {
   assert.equal(b.budget, 2600);
   assert.equal(b.remaining, 600);
   assert.equal(calorieBalance(1000, 0, null).remaining, null);
+});
+
+test('measured burn (watch / heart rate) is credited in full by default', () => {
+  const b = calorieBalance(2354, { estimated: 0, measured: 545 }, 1963);
+  assert.equal(b.burned, 545);
+  assert.equal(b.credited, 545);
+  assert.equal(b.creditPct, 100);
+  assert.equal(b.remaining, 154);
+  // mixed day: 400 estimated (50%) + 200 measured (100%)
+  const mixed = calorieBalance(2000, { estimated: 400, measured: 200 }, 2000);
+  assert.equal(mixed.credited, 400);
+  assert.equal(mixed.creditPct, 67);
+});
+
+test('credit percentages follow the profile settings', () => {
+  const settings = exerciseCreditSettings({ exercise_credit_estimated: 25, exercise_credit_measured: 75 });
+  assert.deepEqual(settings, { estimatedPct: 25, measuredPct: 75 });
+  assert.equal(exerciseCredit({ estimated: 400, measured: 400 }, settings), 400);
+  assert.equal(exerciseCredit(400, { estimatedPct: 0, measuredPct: 100 }), 0);
+  // NULL / invalid columns fall back to the defaults; values are clamped
+  assert.deepEqual(exerciseCreditSettings(null), { estimatedPct: 50, measuredPct: 100 });
+  assert.deepEqual(
+    exerciseCreditSettings({ exercise_credit_estimated: '150', exercise_credit_measured: 'x' }),
+    { estimatedPct: 100, measuredPct: 100 },
+  );
+});
+
+test('workout entries are split by the source of the burn', () => {
+  const burn = exerciseBurnFromLogs([
+    { calories: -300, exercise_source: 'measured' },
+    { calories: -200, exercise_source: 'estimated' },
+    { calories: -100, exercise_source: null },          // older entries count as estimated
+    { calories: -50 },
+    { calories: 500, exercise_source: 'measured' },     // food, ignored
+  ]);
+  assert.deepEqual(burn, { estimated: 350, measured: 300 });
 });
 
 test('steps count only above the 4.000 daily baseline', () => {

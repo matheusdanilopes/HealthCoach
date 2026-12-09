@@ -10,6 +10,8 @@ import {
   isFormulaTarget,
   minCalories,
   normalizeActivityLevel,
+  normalizeCreditPct,
+  DEFAULT_EXERCISE_CREDIT,
 } from '@/lib/calculations';
 import { normalizeProjectionDays } from '@/lib/weight-projection';
 
@@ -29,6 +31,8 @@ export async function PUT(req: Request) {
     customTargetCalories,
     targetProtein,
     projectionDays,
+    exerciseCreditEstimated,
+    exerciseCreditMeasured,
   } = await req.json();
 
   const w = parseFloat(weight);
@@ -84,6 +88,16 @@ export async function PUT(req: Request) {
     projectionDays === undefined || !prev || !('projection_days' in prev)
       ? {}
       : { projection_days: normalizeProjectionDays(projectionDays) };
+  // Same rules: omitted keeps it; skipped while db/migrations/004 hasn't run.
+  const creditUpdate: Record<string, number> = {};
+  if (prev && exerciseCreditEstimated !== undefined && 'exercise_credit_estimated' in prev) {
+    creditUpdate.exercise_credit_estimated =
+      normalizeCreditPct(exerciseCreditEstimated, DEFAULT_EXERCISE_CREDIT.estimatedPct);
+  }
+  if (prev && exerciseCreditMeasured !== undefined && 'exercise_credit_measured' in prev) {
+    creditUpdate.exercise_credit_measured =
+      normalizeCreditPct(exerciseCreditMeasured, DEFAULT_EXERCISE_CREDIT.measuredPct);
+  }
 
   await updateWhere('users', {
       full_name: fullName,
@@ -98,6 +112,7 @@ export async function PUT(req: Request) {
       target_water_ml: targetWater,
       ...proteinUpdate,
       ...projectionUpdate,
+      ...creditUpdate,
       updated_at: new Date().toISOString(),
   }, { id: session.user.id });
 
