@@ -11,6 +11,12 @@ import MealsOverview from '@/components/dashboard/MealsOverview';
 import WeekStrip from '@/components/dashboard/WeekStrip';
 import WaterTracker from '@/components/dashboard/WaterTracker';
 import WeightProjectionCard from '@/components/dashboard/WeightProjectionCard';
+import RewardsBar from '@/components/rewards/RewardsBar';
+import DailyMissions from '@/components/rewards/DailyMissions';
+import NextStepCard from '@/components/rewards/NextStepCard';
+import RewardsCelebration from '@/components/rewards/RewardsCelebration';
+import { dayRecordFromLogs, emptyState, rewardTargets, summarize, type RewardsState } from '@/lib/rewards';
+import type { GuideAction } from '@/lib/daily-guide';
 import type { WeightProjection } from '@/lib/weight-projection';
 import { cn, todayISO, suggestMealType } from '@/lib/utils';
 import { defaultProteinTarget, exerciseBurnFromLogs, exerciseCreditSettings, waterTargetForDay } from '@/lib/calculations';
@@ -32,6 +38,9 @@ interface DashboardClientProps {
   initialWaterLogs: WaterLogEntry[];
   weightProjection: WeightProjection | null;
   projectionDays: number;
+  /** Rewards state up to yesterday (null if it failed to load). */
+  rewardsBase: RewardsState | null;
+  todayWeight: number | null;
 }
 
 function getGreeting() {
@@ -50,6 +59,8 @@ export default function DashboardClient({
   initialWaterLogs,
   weightProjection,
   projectionDays,
+  rewardsBase,
+  todayWeight,
 }: DashboardClientProps) {
   const router = useRouter();
   const [foodLogs, setFoodLogs] = useState<FoodLog[]>(initialFoodLogs);
@@ -145,6 +156,39 @@ export default function DashboardClient({
     setAddFoodOpen(true);
   }, []);
 
+  // ── Rewards ──
+  // Today's record follows the live logs; while another day is open the last
+  // today's record is kept, so level and streak don't jump around.
+  const targets = useMemo(() => rewardTargets(profile), [profile]);
+  const liveRecord = useMemo(
+    () => (isToday ? dayRecordFromLogs(selectedDate, foodLogs, waterLogs, todayWeight) : null),
+    [isToday, selectedDate, foodLogs, waterLogs, todayWeight]
+  );
+  const [todayRecord, setTodayRecord] = useState(
+    () => liveRecord ?? dayRecordFromLogs(serverDate, initialFoodLogs, initialWaterLogs, todayWeight)
+  );
+  if (liveRecord && liveRecord !== todayRecord) setTodayRecord(liveRecord);
+  const rewards = useMemo(
+    () => summarize(rewardsBase ?? emptyState(), todayRecord, targets),
+    [rewardsBase, todayRecord, targets]
+  );
+
+  const addWater = useCallback(async (ml: number) => {
+    const createdAt = new Date().toISOString();
+    const res = await fetch('/api/water', {
+      method:  'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body:    JSON.stringify({ amount_ml: ml, log_date: selectedDate }),
+    }).catch(() => null);
+    if (res?.ok) handleWaterAdded(ml, createdAt);
+  }, [selectedDate, handleWaterAdded]);
+
+  const handleGuideAction = useCallback((action: GuideAction) => {
+    if (action.kind === 'meal') handleAddMeal(action.meal);
+    else if (action.kind === 'workout') setAddWorkoutOpen(true);
+    else void addWater(action.ml);
+  }, [handleAddMeal, addWater]);
+
   const firstName = profile?.full_name?.split(' ')[0];
   const displayDate = format(new Date(selectedDate + 'T12:00:00'), "EEEE, d 'de' MMMM", { locale: ptBR });
   const suggestedMeal = isToday ? suggestMealType(new Date().getHours()) : null;
@@ -182,6 +226,8 @@ export default function DashboardClient({
           </span>
         </button>
       </header>
+
+      {rewardsBase && <RewardsBar summary={rewards} />}
 
       <WeekStrip
         selectedDate={selectedDate}
@@ -232,6 +278,12 @@ export default function DashboardClient({
           </button>
         </div>
 
+        {isToday && (
+          <NextStepCard userId={userId} record={todayRecord} targets={targets} onAction={handleGuideAction} />
+        )}
+
+        {isToday && <DailyMissions summary={rewards} />}
+
         <WaterTracker
           logs={waterLogs}
           target={waterTarget}
@@ -254,6 +306,8 @@ export default function DashboardClient({
         />
 
       </div>
+
+      {rewardsBase && <RewardsCelebration userId={userId} summary={rewards} />}
 
       {/* ── Modals ── */}
       <AIFoodLogger

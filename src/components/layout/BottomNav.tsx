@@ -3,13 +3,13 @@
 import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { LayoutDashboard, HeartPulse, Scale, User, Ruler, BookOpen, TrendingUp, ChefHat, Brain, Dumbbell } from 'lucide-react';
+import { LayoutDashboard, HeartPulse, Scale, User, Ruler, BookOpen, TrendingUp, ChefHat, Brain, Dumbbell, Trophy } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { COACH_NAME } from '@/lib/coach-persona';
 import CoachAvatar from '@/components/chat/CoachAvatar';
 
 const BODY_PATHS = ['/body-metrics', '/body-measurements', '/treinos'];
-const SAUDE_PATHS = ['/diary', '/history', '/marmitas', '/coach'];
+const SAUDE_PATHS = ['/diary', '/history', '/conquistas', '/marmitas', '/coach'];
 const NINA_PATH = '/nina';
 
 const BODY_SUB_ITEMS = [
@@ -21,6 +21,7 @@ const BODY_SUB_ITEMS = [
 const SAUDE_SUB_ITEMS = [
   { href: '/diary',    icon: BookOpen,   label: 'Diário',               desc: 'Refeições e hábitos' },
   { href: '/history',  icon: TrendingUp, label: 'Evolução',             desc: 'Gráficos e progresso' },
+  { href: '/conquistas', icon: Trophy,   label: 'Conquistas',           desc: 'Nível, sequência e medalhas' },
   { href: '/marmitas', icon: ChefHat,    label: 'Marmitas IA',          desc: 'Planejamento semanal' },
   { href: '/coach',    icon: Brain,      label: 'Análise Nina',         desc: 'Análise comportamental' },
 ];
