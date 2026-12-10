@@ -8,6 +8,7 @@ import { normalizeProjectionDays } from '@/lib/weight-projection';
 import { exerciseCreditSettings } from '@/lib/calculations';
 import { rewardTargets } from '@/lib/rewards';
 import { getRewardsData } from '@/lib/rewards-data';
+import { getRankingEntries, isRankingOptIn, rankingAvailable } from '@/lib/ranking-data';
 import { parseQuickAdd } from '@/lib/quick-add';
 import DashboardClient from './DashboardClient';
 import type { FoodLog, WaterLogEntry } from '@/types';
@@ -52,8 +53,8 @@ export default async function DashboardPage({
   const initialWaterLogs = waterData as WaterLogEntry[];
 
   const projectionDays = normalizeProjectionDays(profile?.projection_days);
-  // Both cards are a bonus: a failure here must not take the dashboard down.
-  const [weightProjection, rewards] = await Promise.all([
+  // These cards are a bonus: a failure here must not take the dashboard down.
+  const [weightProjection, rewards, ranking] = await Promise.all([
     getWeightProjection(userId, {
       today,
       windowDays: projectionDays,
@@ -68,6 +69,12 @@ export default async function DashboardPage({
       console.error('[dashboard] rewards failed:', err instanceof Error ? err.message : err);
       return null;
     }),
+    rankingAvailable(profile)
+      ? getRankingEntries(today).catch((err) => {
+          console.error('[dashboard] ranking failed:', err instanceof Error ? err.message : err);
+          return null;
+        })
+      : null,
   ]);
 
   return (
@@ -82,6 +89,8 @@ export default async function DashboardPage({
       projectionDays={projectionDays}
       rewardsBase={rewards?.base ?? null}
       todayWeight={rewards?.today.weight ?? null}
+      ranking={ranking}
+      rankingOptIn={isRankingOptIn(profile)}
       quickAdd={quickAdd}
     />
   );

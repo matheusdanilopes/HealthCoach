@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { LayoutDashboard, HeartPulse, Scale, User, Ruler, BookOpen, TrendingUp, ChefHat, Brain, Dumbbell, Trophy } from 'lucide-react';
+import { LayoutDashboard, HeartPulse, Scale, User, Ruler, BookOpen, TrendingUp, ChefHat, Brain, Dumbbell, Trophy, Medal } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { COACH_NAME } from '@/lib/coach-persona';
 import CoachAvatar from '@/components/chat/CoachAvatar';
@@ -11,7 +11,7 @@ import NinaActionMenu, { type NinaAction } from '@/components/layout/NinaActionM
 import { QUICK_ADD_EVENT, type QuickAddKind } from '@/lib/quick-add';
 
 const BODY_PATHS = ['/body-metrics', '/body-measurements', '/treinos'];
-const SAUDE_PATHS = ['/diary', '/history', '/conquistas', '/marmitas', '/coach'];
+const SAUDE_PATHS = ['/diary', '/history', '/conquistas', '/ranking', '/marmitas', '/coach'];
 const NINA_PATH = '/nina';
 
 const BODY_SUB_ITEMS = [
@@ -24,6 +24,7 @@ const SAUDE_SUB_ITEMS = [
   { href: '/diary',    icon: BookOpen,   label: 'Diário',               desc: 'Refeições e hábitos' },
   { href: '/history',  icon: TrendingUp, label: 'Evolução',             desc: 'Gráficos e progresso' },
   { href: '/conquistas', icon: Trophy,   label: 'Conquistas',           desc: 'Nível, sequência e medalhas' },
+  { href: '/ranking',  icon: Medal,      label: 'Ranking',              desc: 'Sua posição por XP' },
   { href: '/marmitas', icon: ChefHat,    label: 'Marmitas IA',          desc: 'Planejamento semanal' },
   { href: '/coach',    icon: Brain,      label: 'Análise Nina',         desc: 'Análise comportamental' },
 ];

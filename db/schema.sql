@@ -34,6 +34,10 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS exercise_credit_estimated smallint
 ALTER TABLE users ADD COLUMN IF NOT EXISTS exercise_credit_measured smallint
   CHECK (exercise_credit_measured BETWEEN 0 AND 100);
 
+-- Participa do ranking entre usuários (opt-in; só nome curto, nível, XP e sequência).
+ALTER TABLE users ADD COLUMN IF NOT EXISTS ranking_opt_in boolean NOT NULL DEFAULT false;
+CREATE INDEX IF NOT EXISTS users_ranking_opt_in_idx ON users (ranking_opt_in) WHERE ranking_opt_in;
+
 CREATE TABLE IF NOT EXISTS food_logs (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
