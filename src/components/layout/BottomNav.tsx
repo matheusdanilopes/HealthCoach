@@ -1,15 +1,17 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
-import { LayoutDashboard, HeartPulse, Scale, User, Ruler, BookOpen, TrendingUp, ChefHat, Brain, Dumbbell } from 'lucide-react';
+import { usePathname, useRouter } from 'next/navigation';
+import { LayoutDashboard, HeartPulse, Scale, User, Ruler, BookOpen, TrendingUp, ChefHat, Brain, Dumbbell, Trophy } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { COACH_NAME } from '@/lib/coach-persona';
 import CoachAvatar from '@/components/chat/CoachAvatar';
+import NinaActionMenu, { type NinaAction } from '@/components/layout/NinaActionMenu';
+import { QUICK_ADD_EVENT, type QuickAddKind } from '@/lib/quick-add';
 
 const BODY_PATHS = ['/body-metrics', '/body-measurements', '/treinos'];
-const SAUDE_PATHS = ['/diary', '/history', '/marmitas', '/coach'];
+const SAUDE_PATHS = ['/diary', '/history', '/conquistas', '/marmitas', '/coach'];
 const NINA_PATH = '/nina';
 
 const BODY_SUB_ITEMS = [
@@ -21,6 +23,7 @@ const BODY_SUB_ITEMS = [
 const SAUDE_SUB_ITEMS = [
   { href: '/diary',    icon: BookOpen,   label: 'Diário',               desc: 'Refeições e hábitos' },
   { href: '/history',  icon: TrendingUp, label: 'Evolução',             desc: 'Gráficos e progresso' },
+  { href: '/conquistas', icon: Trophy,   label: 'Conquistas',           desc: 'Nível, sequência e medalhas' },
   { href: '/marmitas', icon: ChefHat,    label: 'Marmitas IA',          desc: 'Planejamento semanal' },
   { href: '/coach',    icon: Brain,      label: 'Análise Nina',         desc: 'Análise comportamental' },
 ];
@@ -102,13 +105,15 @@ const tabClass = (active: boolean) => cn(
     : 'text-zinc-400 hover:text-zinc-600 dark:text-zinc-500 dark:hover:text-zinc-300'
 );
 
-/** Botão central, elevado acima da barra, que abre o chat com a Nina. */
-function NinaTab({ active }: { active: boolean }) {
+/** Botão central, elevado acima da barra, que abre o menu da Nina (conversar, refeição, treino). */
+function NinaTab({ active, open, onToggle }: { active: boolean; open: boolean; onToggle: () => void }) {
   return (
-    <Link
-      href={NINA_PATH}
-      aria-label={`Conversar com a ${COACH_NAME}`}
-      aria-current={active ? 'page' : undefined}
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-label={`Ações da ${COACH_NAME}: conversar, registrar refeição ou treino`}
+      aria-haspopup="menu"
+      aria-expanded={open}
       className="group relative flex flex-col items-center justify-end w-full h-full pb-[7px] outline-none"
     >
       <span className="absolute left-1/2 -translate-x-1/2 -top-[22px] h-[60px] w-[60px]">
@@ -149,12 +154,14 @@ function NinaTab({ active }: { active: boolean }) {
       >
         {COACH_NAME}
       </span>
-    </Link>
+    </button>
   );
 }
 
 export default function BottomNav() {
   const pathname = usePathname();
+  const router = useRouter();
+  const [ninaOpen, setNinaOpen] = useState(false);
   const [saudeOpen, setSaudeOpen] = useState(false);
   const [bodyOpen,  setBodyOpen]  = useState(false);
   const saudeRef = useRef<HTMLDivElement>(null);
@@ -170,7 +177,26 @@ export default function BottomNav() {
     setPrevPathname(pathname);
     setSaudeOpen(false);
     setBodyOpen(false);
+    setNinaOpen(false);
   }
+
+  const closeNina = useCallback(() => setNinaOpen(false), []);
+
+  // Meal and workout are logged on the dashboard, so missions and XP update
+  // right away: there it opens the modal; elsewhere it goes to the dashboard.
+  const handleNinaAction = useCallback((action: NinaAction) => {
+    setNinaOpen(false);
+    if (action === 'chat') {
+      router.push(NINA_PATH);
+      return;
+    }
+    const kind: QuickAddKind = action;
+    if (pathname === '/dashboard') {
+      window.dispatchEvent(new CustomEvent<QuickAddKind>(QUICK_ADD_EVENT, { detail: kind }));
+    } else {
+      router.push(`/dashboard?add=${kind}`);
+    }
+  }, [pathname, router]);
 
   useEffect(() => {
     if (!saudeOpen && !bodyOpen) return;
@@ -212,7 +238,12 @@ export default function BottomNav() {
 
         {/* Nina (centro) */}
         <div className="relative flex-1 h-full">
-          <NinaTab active={isNinaActive} />
+          <NinaTab
+            active={isNinaActive}
+            open={ninaOpen}
+            onToggle={() => { setNinaOpen((v) => !v); setSaudeOpen(false); setBodyOpen(false); }}
+          />
+          <NinaActionMenu open={ninaOpen} onClose={closeNina} onSelect={handleNinaAction} />
         </div>
 
         {/* Corpo */}

@@ -24,9 +24,9 @@ interface DailySummaryCardProps {
   isToday: boolean;
 }
 
-// 270° gauge geometry
-const SIZE   = 176;
-const STROKE = 12;
+// 270° gauge geometry (compact, so the water card fits on the first screen)
+const SIZE   = 112;
+const STROKE = 10;
 const R      = (SIZE - STROKE) / 2;
 const CIRC   = 2 * Math.PI * R;
 const ARC    = CIRC * 0.75;
@@ -49,19 +49,17 @@ const SideStat = memo(function SideStat({
   hint?: string;
 }) {
   return (
-    <div className="flex flex-col items-center gap-1 min-w-0">
-      <div className={cn('h-8 w-8 rounded-xl flex items-center justify-center', iconClass)}>
-        <Icon className="w-4 h-4" />
+    <div className="flex items-center gap-2 min-w-0">
+      <div className={cn('h-7 w-7 flex-shrink-0 rounded-lg flex items-center justify-center', iconClass)}>
+        <Icon className="w-3.5 h-3.5" />
       </div>
-      <span className="text-[17px] font-bold tabular-nums text-zinc-900 dark:text-zinc-50 leading-none mt-1">
-        {fmt(value)}
-      </span>
-      <span className="text-[11px] font-medium text-zinc-400 dark:text-zinc-500">{label}</span>
-      {hint && (
-        <span className="text-[10px] font-medium tabular-nums text-emerald-600/80 dark:text-emerald-400/80 text-center leading-tight">
-          {hint}
+      <div className="min-w-0 leading-none">
+        <span className="block text-[15px] font-bold tabular-nums text-zinc-900 dark:text-zinc-50">{fmt(value)}</span>
+        <span className="block text-[10px] font-medium text-zinc-400 dark:text-zinc-500 mt-0.5 truncate">
+          {label}
+          {hint && <span className="text-emerald-600/80 dark:text-emerald-400/80"> · {hint}</span>}
         </span>
-      )}
+      </div>
     </div>
   );
 });
@@ -82,19 +80,19 @@ const MacroStat = memo(function MacroStat({
   const pct = target > 0 ? Math.min((value / target) * 100, 100) : 0;
   const isOver = target > 0 && value > target;
   return (
-    <div className="flex flex-col gap-2 min-w-0">
-      <span className="text-[12px] font-semibold text-zinc-600 dark:text-zinc-300 truncate">{label}</span>
+    <div className="grid grid-cols-[42px_1fr_auto] items-center gap-2 min-w-0">
+      <span className="text-[11px] font-semibold text-zinc-600 dark:text-zinc-300">{label}</span>
       <div className={cn('h-1.5 w-full rounded-full overflow-hidden', trackClass)}>
         <div
           className={cn('h-full rounded-full transition-all duration-700', isOver ? 'bg-red-500' : barClass)}
           style={{ width: `${pct}%` }}
         />
       </div>
-      <span className="text-[11px] tabular-nums text-zinc-400 dark:text-zinc-500">
+      <span className="text-[10px] tabular-nums text-zinc-400 dark:text-zinc-500 text-right">
         <span className={cn('font-semibold', isOver ? 'text-red-500' : 'text-zinc-700 dark:text-zinc-200')}>
           {Math.round(value)}
         </span>
-        {' / '}{target} g
+        /{target} g
       </span>
     </div>
   );
@@ -144,8 +142,8 @@ export default memo(function DailySummaryCard({
         className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 h-56 w-72 rounded-full bg-emerald-400/15 dark:bg-emerald-500/10 blur-3xl"
       />
 
-      <div className="relative p-5 pb-4">
-        <div className="flex items-center justify-between mb-2">
+      <div className="relative p-4">
+        <div className="flex items-baseline justify-between gap-2 mb-1">
           <h2 className="text-[15px] font-bold text-zinc-900 dark:text-zinc-50 tracking-tight">
             {isToday ? 'Resumo de hoje' : 'Resumo do dia'}
           </h2>
@@ -153,17 +151,24 @@ export default memo(function DailySummaryCard({
             Meta {fmt(target)} kcal
           </span>
         </div>
+        {/* Daily energy (was a footer band) */}
+        {tdee ? (
+          <p className="text-[10px] text-zinc-400 dark:text-zinc-500 tabular-nums mb-1">
+            Gasto diário <span className="font-semibold text-zinc-600 dark:text-zinc-300">{fmt(tdee)} kcal</span>
+            {deficit !== null && deficit !== 0 && (
+              <>
+                {' · '}{deficit > 0 ? 'déficit' : 'superávit'}{' '}
+                <span className={cn('font-semibold', deficit > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400')}>
+                  {fmt(Math.abs(deficit))} kcal
+                </span>
+              </>
+            )}
+          </p>
+        ) : null}
 
-        {/* Consumed · Gauge · Burned */}
-        <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
-          <SideStat
-            icon={Utensils}
-            label="ingeridas"
-            value={consumed}
-            iconClass="bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400"
-          />
-
-          <div className="relative" style={{ width: SIZE, height: SIZE }}>
+        {/* Gauge · consumed/burned and macros */}
+        <div className="flex items-center gap-4">
+          <div className="relative flex-shrink-0" style={{ width: SIZE, height: SIZE }}>
             <svg width={SIZE} height={SIZE} className="rotate-[135deg]" aria-hidden>
               <circle
                 cx={SIZE / 2} cy={SIZE / 2} r={R}
@@ -187,72 +192,63 @@ export default memo(function DailySummaryCard({
             <div className="absolute inset-0 flex flex-col items-center justify-center">
               <span
                 className={cn(
-                  'text-[34px] font-bold tabular-nums leading-none tracking-tight',
+                  'text-[24px] font-bold tabular-nums leading-none tracking-tight',
                   isOver ? 'text-red-500' : 'text-zinc-900 dark:text-zinc-50'
                 )}
               >
                 {fmt(Math.abs(remaining))}
               </span>
-              <span className="text-[12px] font-medium text-zinc-400 dark:text-zinc-500 mt-1">
+              <span className="text-[10px] font-medium text-zinc-400 dark:text-zinc-500 mt-1 text-center leading-tight">
                 {isOver ? 'kcal excedidas' : 'kcal restantes'}
               </span>
             </div>
           </div>
 
-          <SideStat
-            icon={Flame}
-            label="queimadas"
-            value={burned}
-            iconClass="bg-orange-50 dark:bg-orange-950/40 text-orange-500 dark:text-orange-400"
-            hint={credited > 0 ? `+${fmt(credited)} na meta (${creditPct}%)` : undefined}
-          />
-        </div>
+          <div className="flex-1 min-w-0 flex flex-col gap-2.5">
+            <div className="grid grid-cols-2 gap-2">
+              <SideStat
+                icon={Utensils}
+                label="ingeridas"
+                value={consumed}
+                iconClass="bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400"
+              />
+              <SideStat
+                icon={Flame}
+                label="queimadas"
+                value={burned}
+                iconClass="bg-orange-50 dark:bg-orange-950/40 text-orange-500 dark:text-orange-400"
+                hint={credited > 0 ? `+${fmt(credited)} (${creditPct}%)` : undefined}
+              />
+            </div>
 
-        {/* Macros */}
-        <div className="grid grid-cols-3 gap-4 mt-1">
-          <MacroStat
-            label="Carboidratos"
-            value={carbs}
-            target={macroTargets.carbs}
-            barClass="bg-amber-400"
-            trackClass="bg-amber-100 dark:bg-amber-900/25"
-          />
-          <MacroStat
-            label="Proteínas"
-            value={protein}
-            target={macroTargets.protein}
-            barClass="bg-emerald-500"
-            trackClass="bg-emerald-100 dark:bg-emerald-900/25"
-          />
-          <MacroStat
-            label="Gorduras"
-            value={fat}
-            target={macroTargets.fat}
-            barClass="bg-rose-400"
-            trackClass="bg-rose-100 dark:bg-rose-900/25"
-          />
+            {/* Macros */}
+            <div className="flex flex-col gap-1.5">
+              <MacroStat
+                label="Carbo"
+                value={carbs}
+                target={macroTargets.carbs}
+                barClass="bg-amber-400"
+                trackClass="bg-amber-100 dark:bg-amber-900/25"
+              />
+              <MacroStat
+                label="Prot"
+                value={protein}
+                target={macroTargets.protein}
+                barClass="bg-emerald-500"
+                trackClass="bg-emerald-100 dark:bg-emerald-900/25"
+              />
+              <MacroStat
+                label="Gord"
+                value={fat}
+                target={macroTargets.fat}
+                barClass="bg-rose-400"
+                trackClass="bg-rose-100 dark:bg-rose-900/25"
+              />
+            </div>
+          </div>
         </div>
       </div>
 
-      {/* Energy footer */}
-      {tdee ? (
-        <div className="relative flex items-center justify-between gap-3 px-5 py-3 border-t border-zinc-100 dark:border-zinc-800/80 bg-zinc-50/60 dark:bg-zinc-900/40">
-          <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-            Gasto diário <span className="font-semibold tabular-nums text-zinc-700 dark:text-zinc-200">{fmt(tdee)} kcal</span>
-          </p>
-          {deficit !== null && deficit !== 0 && (
-            <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-              {deficit > 0 ? 'Déficit' : 'Superávit'}{' '}
-              <span className={cn(
-                'font-semibold tabular-nums',
-                deficit > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'
-              )}>
-                {fmt(Math.abs(deficit))} kcal
-              </span>
-            </p>
-          )}
-        </div>
-      ) : null}
     </section>
   );
 });

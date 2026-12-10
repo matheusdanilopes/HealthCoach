@@ -41,44 +41,24 @@ export default memo(function WeekStrip({ selectedDate, today, disabled, onSelect
     onSelect(target > today ? today : target);
   }
 
+  const arrow =
+    'w-7 flex-shrink-0 flex items-center justify-center rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors active:scale-95 disabled:opacity-30 disabled:pointer-events-none';
+
+  // One row: ‹ days › (the month is in each day's label for screen readers;
+  // "back to today" lives in the dashboard header).
   return (
     <section
-      aria-label="Selecionar dia"
+      aria-label={`Selecionar dia — ${monthLabel}`}
       className={cn(
-        'rounded-2xl bg-white dark:bg-zinc-900/80 border border-zinc-200/60 dark:border-zinc-800/60 p-3 shadow-[0_1px_3px_0_rgb(0,0,0,0.04)] dark:shadow-none transition-opacity',
+        'flex items-stretch gap-0.5 rounded-2xl bg-white dark:bg-zinc-900/80 border border-zinc-200/60 dark:border-zinc-800/60 p-1.5 shadow-[0_1px_3px_0_rgb(0,0,0,0.04)] dark:shadow-none transition-opacity',
         disabled && 'opacity-60 pointer-events-none'
       )}
     >
-      <div className="flex items-center justify-between px-1 mb-2">
-        <p className="text-[12px] font-semibold text-zinc-500 dark:text-zinc-400 first-letter:uppercase">{monthLabel}</p>
-        <div className="flex items-center gap-1">
-          {selectedDate !== today && (
-            <button
-              onClick={() => onSelect(today)}
-              className="h-7 px-2.5 mr-1 rounded-lg text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 transition-colors active:scale-95"
-            >
-              Hoje
-            </button>
-          )}
-          <button
-            onClick={() => shiftWeek(-1)}
-            className="h-7 w-7 flex items-center justify-center rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors active:scale-95"
-            aria-label="Semana anterior"
-          >
-            <ChevronLeft className="w-4 h-4" />
-          </button>
-          <button
-            onClick={() => shiftWeek(1)}
-            disabled={isCurrentWeek}
-            className="h-7 w-7 flex items-center justify-center rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors active:scale-95 disabled:opacity-30 disabled:pointer-events-none"
-            aria-label="Próxima semana"
-          >
-            <ChevronRight className="w-4 h-4" />
-          </button>
-        </div>
-      </div>
+      <button onClick={() => shiftWeek(-1)} className={arrow} aria-label="Semana anterior">
+        <ChevronLeft className="w-4 h-4" />
+      </button>
 
-      <div className="grid grid-cols-7 gap-1">
+      <div className="flex-1 grid grid-cols-7 gap-0.5">
         {days.map((day) => {
           const d = parseISO(day);
           const isSelected = day === selectedDate;
@@ -92,19 +72,19 @@ export default memo(function WeekStrip({ selectedDate, today, disabled, onSelect
               aria-pressed={isSelected}
               aria-label={format(d, "EEEE, d 'de' MMMM", { locale: ptBR })}
               className={cn(
-                'flex flex-col items-center gap-1 py-2 rounded-xl transition-all duration-200 active:scale-95 disabled:opacity-30 disabled:pointer-events-none',
+                'relative flex flex-col items-center gap-0.5 py-1.5 rounded-xl transition-all duration-200 active:scale-95 disabled:opacity-30 disabled:pointer-events-none',
                 isSelected
                   ? 'bg-emerald-600 text-white shadow-sm shadow-emerald-600/30'
                   : 'text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800'
               )}
             >
               <span className={cn(
-                'text-[10px] font-semibold uppercase tracking-wide',
+                'text-[9px] font-semibold uppercase tracking-wide leading-none',
                 isSelected ? 'text-emerald-100' : 'text-zinc-400 dark:text-zinc-500'
               )}>
                 {format(d, 'EEEEEE', { locale: ptBR })}
               </span>
-              <span className="text-[15px] font-bold tabular-nums leading-none">{d.getDate()}</span>
+              <span className="text-[14px] font-bold tabular-nums leading-none">{d.getDate()}</span>
               <span className={cn(
                 'h-1 w-1 rounded-full',
                 isToday ? (isSelected ? 'bg-white' : 'bg-emerald-500') : 'bg-transparent'
@@ -113,6 +93,10 @@ export default memo(function WeekStrip({ selectedDate, today, disabled, onSelect
           );
         })}
       </div>
+
+      <button onClick={() => shiftWeek(1)} disabled={isCurrentWeek} className={arrow} aria-label="Próxima semana">
+        <ChevronRight className="w-4 h-4" />
+      </button>
     </section>
   );
 });
