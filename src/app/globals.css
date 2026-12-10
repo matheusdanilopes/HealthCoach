@@ -696,3 +696,38 @@ html.no-splash #hc-splash {
     animation: none !important;
   }
 }
+
+/* ─── Nina radial menu ─── */
+
+@keyframes radial-out {
+  from { transform: translate(0, 0) scale(0.3); opacity: 0; }
+  to   { transform: translate(var(--x), var(--y)) scale(1); opacity: 1; }
+}
+.radial-item {
+  transform: translate(var(--x), var(--y));
+  animation: radial-out 0.34s cubic-bezier(0.34, 1.4, 0.64, 1) both;
+}
+
+@keyframes radial-ring-in {
+  from { transform: scale(0.4); opacity: 0; }
+  to   { transform: scale(1); opacity: 1; }
+}
+.radial-ring {
+  animation: radial-ring-in 0.3s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes radial-close-spin {
+  from { transform: rotate(-90deg); }
+  to   { transform: rotate(0deg); }
+}
+.radial-close-spin {
+  animation: radial-close-spin 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .radial-item,
+  .radial-ring,
+  .radial-close-spin {
+    animation: none !important;
+  }
+}

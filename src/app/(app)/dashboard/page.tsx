@@ -8,14 +8,21 @@ import { normalizeProjectionDays } from '@/lib/weight-projection';
 import { exerciseCreditSettings } from '@/lib/calculations';
 import { rewardTargets } from '@/lib/rewards';
 import { getRewardsData } from '@/lib/rewards-data';
+import { parseQuickAdd } from '@/lib/quick-add';
 import DashboardClient from './DashboardClient';
 import type { FoodLog, WaterLogEntry } from '@/types';
 
-export default async function DashboardPage() {
+export default async function DashboardPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
+}) {
   const session = await getSession();
   if (!session?.user) redirect('/login');
 
   const today = brazilToday();
+  // ?add=meal|workout comes from the Nina menu in the bottom bar.
+  const quickAdd = parseQuickAdd((await searchParams).add);
   const userId = session.user.id;
 
   const [
@@ -75,6 +82,7 @@ export default async function DashboardPage() {
       projectionDays={projectionDays}
       rewardsBase={rewards?.base ?? null}
       todayWeight={rewards?.today.weight ?? null}
+      quickAdd={quickAdd}
     />
   );
 }

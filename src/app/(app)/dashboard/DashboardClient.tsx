@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useCallback, useEffect, useMemo } from 'react';
+import { useState, useCallback, useEffect, useEffectEvent, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import dynamic from 'next/dynamic';
 import { format } from 'date-fns';
@@ -17,6 +17,7 @@ import NextStepCard from '@/components/rewards/NextStepCard';
 import RewardsCelebration from '@/components/rewards/RewardsCelebration';
 import { dayRecordFromLogs, emptyState, rewardTargets, summarize, type RewardsState } from '@/lib/rewards';
 import type { GuideAction } from '@/lib/daily-guide';
+import { QUICK_ADD_EVENT, parseQuickAdd, type QuickAddKind } from '@/lib/quick-add';
 import type { WeightProjection } from '@/lib/weight-projection';
 import { cn, todayISO, suggestMealType } from '@/lib/utils';
 import { defaultProteinTarget, exerciseBurnFromLogs, exerciseCreditSettings, waterTargetForDay } from '@/lib/calculations';
@@ -41,6 +42,8 @@ interface DashboardClientProps {
   /** Rewards state up to yesterday (null if it failed to load). */
   rewardsBase: RewardsState | null;
   todayWeight: number | null;
+  /** Opened from the Nina menu on another page (?add=meal|workout). */
+  quickAdd?: QuickAddKind | null;
 }
 
 function getGreeting() {
@@ -61,13 +64,16 @@ export default function DashboardClient({
   projectionDays,
   rewardsBase,
   todayWeight,
+  quickAdd = null,
 }: DashboardClientProps) {
   const router = useRouter();
   const [foodLogs, setFoodLogs] = useState<FoodLog[]>(initialFoodLogs);
   const [waterLogs, setWaterLogs] = useState<WaterLogEntry[]>(initialWaterLogs);
-  const [addFoodOpen, setAddFoodOpen] = useState(false);
-  const [defaultMeal, setDefaultMeal] = useState<MealType | null>(null);
-  const [addWorkoutOpen, setAddWorkoutOpen] = useState(false);
+  const [addFoodOpen, setAddFoodOpen] = useState(quickAdd === 'meal');
+  const [defaultMeal, setDefaultMeal] = useState<MealType | null>(
+    quickAdd === 'meal' ? suggestMealType(new Date().getHours()) : null
+  );
+  const [addWorkoutOpen, setAddWorkoutOpen] = useState(quickAdd === 'workout');
   const [weightModalOpen, setWeightModalOpen] = useState(false);
   const [selectedDate, setSelectedDate] = useState(serverDate);
   const [loadingDate, setLoadingDate] = useState(false);
@@ -188,6 +194,28 @@ export default function DashboardClient({
     else if (action.kind === 'workout') setAddWorkoutOpen(true);
     else void addWater(action.ml);
   }, [handleAddMeal, addWater]);
+
+  // ── Nina menu (bottom bar) ──
+  // From another page it arrives as ?add=…, already opened by the initial
+  // state; drop the parameter without a new server render.
+  useEffect(() => {
+    if (quickAdd) window.history.replaceState(null, '', window.location.pathname);
+  }, [quickAdd]);
+
+  // On this page the bar fires an event instead. Quick adds go to today.
+  const openQuickAdd = useEffectEvent((kind: QuickAddKind) => {
+    if (!isToday) void navigateTo(todayISO());
+    if (kind === 'meal') handleAddMeal(suggestMealType(new Date().getHours()));
+    else setAddWorkoutOpen(true);
+  });
+  useEffect(() => {
+    const onQuickAdd = (e: Event) => {
+      const kind = parseQuickAdd((e as CustomEvent).detail);
+      if (kind) openQuickAdd(kind);
+    };
+    window.addEventListener(QUICK_ADD_EVENT, onQuickAdd);
+    return () => window.removeEventListener(QUICK_ADD_EVENT, onQuickAdd);
+  }, []);
 
   const firstName = profile?.full_name?.split(' ')[0];
   const displayDate = format(new Date(selectedDate + 'T12:00:00'), "EEEE, d 'de' MMMM", { locale: ptBR });

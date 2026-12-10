@@ -71,6 +71,7 @@ O dashboard reforça a constância em vez de só registrar números. Tudo é cal
 - **Sequência**: qualquer registro mantém. A cada 7 dias seguidos ganha-se um escudo (máx. 2), que cobre um dia sem registro.
 - **Conquistas**: 23 medalhas (sequência, água, proteína, treinos, peso perdido, níveis…) em `/conquistas`. Usam as metas *atuais* do Perfil também para dias antigos.
 - **Celebrações**: toast a cada missão cumprida e tela com confete ao subir de nível ou ganhar medalha (o que já foi celebrado fica no `localStorage`).
+- **Botão da Nina** (barra inferior): abre um menu radial com **Conversar** (chat), **Refeição** e **Treino**. Refeição e treino abrem o registro no Início (`/dashboard?add=meal|workout` vindo de outra tela, ou o evento `hc:quick-add` quando já está nele), para missões e XP atualizarem na hora.
 - **Próximo passo** (`src/lib/daily-guide.ts`): dica por regras conforme o horário e o que falta, com ação de um toque (registrar refeição, +água, treino). A **Dica da Nina** (`POST /api/coach/tip`) é gerada pela IA a partir dos registros do dia, uma vez por período (manhã, tarde, noite) e guardada no aparelho; o usuário pode pedir outra até 3 vezes por período.
 
 ## Testes
