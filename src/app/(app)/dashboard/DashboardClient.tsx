@@ -194,7 +194,15 @@ export default function DashboardClient({
   const suggestedMeal = isToday ? suggestMealType(new Date().getHours()) : null;
 
   return (
-    <div className="flex flex-col gap-4 pt-6 pb-6">
+    <div className="flex flex-col gap-4 pt-4 pb-6">
+
+      {/* ── Day picker (first, to switch days quickly) ── */}
+      <WeekStrip
+        selectedDate={selectedDate}
+        today={todayISO()}
+        disabled={loadingDate}
+        onSelect={navigateTo}
+      />
 
       {/* ── Header ── */}
       <header className="flex items-center justify-between gap-3 px-1">
@@ -202,39 +210,42 @@ export default function DashboardClient({
           <p className="text-[12px] font-medium text-zinc-400 dark:text-zinc-500 first-letter:uppercase">
             {isToday ? displayDate : 'Visualizando histórico'}
           </p>
-          <h1 className="text-[22px] font-bold text-zinc-900 dark:text-zinc-50 leading-tight tracking-tight">
+          <h1 className={cn('font-bold text-zinc-900 dark:text-zinc-50 leading-tight tracking-tight', isToday ? 'text-[22px]' : 'text-[18px]')}>
             {isToday
               ? `${greetingText}${firstName ? `, ${firstName}` : ''}`
               : <span className="inline-block first-letter:uppercase">{displayDate}</span>}
           </h1>
         </div>
 
-        <button
-          onClick={() => setWeightModalOpen(true)}
-          disabled={!isToday}
-          className="flex-shrink-0 flex items-center gap-2 h-11 pl-2 pr-3.5 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/70 dark:border-zinc-800/70 shadow-[0_1px_2px_0_rgb(0,0,0,0.04)] dark:shadow-none hover:border-zinc-300 dark:hover:border-zinc-700 transition-all duration-200 active:scale-95 disabled:pointer-events-none"
-          aria-label="Registrar peso"
-        >
-          <span className="h-7 w-7 rounded-xl bg-violet-50 dark:bg-violet-950/40 flex items-center justify-center">
-            <Scale className="w-3.5 h-3.5 text-violet-500" />
-          </span>
-          <span className="text-left leading-none">
-            <span className="block text-[10px] font-medium text-zinc-400 dark:text-zinc-500">Peso</span>
-            <span className="block text-[14px] font-bold tabular-nums text-zinc-800 dark:text-zinc-100 mt-0.5">
-              {latestWeight.toLocaleString('pt-BR')} kg
+        {isToday ? (
+          <button
+            onClick={() => setWeightModalOpen(true)}
+            className="flex-shrink-0 flex items-center gap-2 h-11 pl-2 pr-3.5 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/70 dark:border-zinc-800/70 shadow-[0_1px_2px_0_rgb(0,0,0,0.04)] dark:shadow-none hover:border-zinc-300 dark:hover:border-zinc-700 transition-all duration-200 active:scale-95"
+            aria-label="Registrar peso"
+          >
+            <span className="h-7 w-7 rounded-xl bg-violet-50 dark:bg-violet-950/40 flex items-center justify-center">
+              <Scale className="w-3.5 h-3.5 text-violet-500" />
             </span>
-          </span>
-        </button>
+            <span className="text-left leading-none">
+              <span className="block text-[10px] font-medium text-zinc-400 dark:text-zinc-500">Peso</span>
+              <span className="block text-[14px] font-bold tabular-nums text-zinc-800 dark:text-zinc-100 mt-0.5">
+                {latestWeight.toLocaleString('pt-BR')} kg
+              </span>
+            </span>
+          </button>
+        ) : (
+          <button
+            onClick={() => navigateTo(todayISO())}
+            disabled={loadingDate}
+            aria-label="Voltar para hoje"
+            className="flex-shrink-0 h-11 px-4 rounded-2xl text-[13px] font-semibold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 transition-colors active:scale-95 disabled:opacity-60"
+          >
+            Hoje
+          </button>
+        )}
       </header>
 
       {rewardsBase && <RewardsBar summary={rewards} />}
-
-      <WeekStrip
-        selectedDate={selectedDate}
-        today={todayISO()}
-        disabled={loadingDate}
-        onSelect={navigateTo}
-      />
 
       <div
         className={cn('stagger flex flex-col gap-4 transition-opacity duration-200', loadingDate && 'opacity-50')}
