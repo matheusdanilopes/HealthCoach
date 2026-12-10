@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation';
 import { getSession, getUserRow } from '@/lib/session';
 import BottomNav from '@/components/layout/BottomNav';
 import ThemeToggle from '@/components/ui/ThemeToggle';
+import ProfileButton from '@/components/layout/ProfileButton';
 import { LogoIcon } from '@/components/ui/Logo';
 import { syncTargets } from '@/lib/energy-targets';
 
@@ -30,7 +31,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
               HealthCoach
             </span>
           </div>
-          <ThemeToggle />
+          <div className="flex items-center gap-1.5">
+            <ThemeToggle />
+            <ProfileButton name={user?.full_name} />
+          </div>
         </div>
       </header>
 

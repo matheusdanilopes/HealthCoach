@@ -3,50 +3,103 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { LayoutDashboard, HeartPulse, Scale, User, Ruler, BookOpen, TrendingUp, ChefHat, Brain, Dumbbell, Trophy, Medal } from 'lucide-react';
+import {
+  LayoutDashboard, Scale, Ruler, BookOpen, TrendingUp, ChefHat, Brain, Dumbbell, Trophy, Medal,
+  UtensilsCrossed, Activity, ChartNoAxesCombined, type LucideIcon,
+} from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { COACH_NAME } from '@/lib/coach-persona';
 import CoachAvatar from '@/components/chat/CoachAvatar';
 import NinaActionMenu, { type NinaAction } from '@/components/layout/NinaActionMenu';
 import { QUICK_ADD_EVENT, type QuickAddKind } from '@/lib/quick-add';
 
-const BODY_PATHS = ['/body-metrics', '/body-measurements', '/treinos'];
-const SAUDE_PATHS = ['/diary', '/history', '/conquistas', '/ranking', '/marmitas', '/coach'];
 const NINA_PATH = '/nina';
 
-const BODY_SUB_ITEMS = [
-  { href: '/body-metrics',      icon: Scale,  label: 'Pesagem',  desc: 'Peso e composição' },
-  { href: '/body-measurements', icon: Ruler,  label: 'Medidas',  desc: 'Circunferências'   },
-  { href: '/treinos',           icon: Dumbbell, label: 'Treinos IA', desc: 'Plano semanal'   },
-];
+type SubItem = { href: string; icon: LucideIcon; label: string; desc: string };
+type MenuKey = 'food' | 'body' | 'progress';
+type MenuDef = {
+  key: MenuKey;
+  label: string;
+  icon: LucideIcon;
+  items: SubItem[];
+  /** Also active on these routes (not in the menu). */
+  extraPaths?: string[];
+  /** Where the submenu opens: centred on the tab, or flush with its right edge. */
+  align: 'center' | 'end';
+};
 
-const SAUDE_SUB_ITEMS = [
-  { href: '/diary',    icon: BookOpen,   label: 'Diário',               desc: 'Refeições e hábitos' },
-  { href: '/history',  icon: TrendingUp, label: 'Evolução',             desc: 'Gráficos e progresso' },
-  { href: '/conquistas', icon: Trophy,   label: 'Conquistas',           desc: 'Nível, sequência e medalhas' },
-  { href: '/ranking',  icon: Medal,      label: 'Ranking',              desc: 'Sua posição por XP' },
-  { href: '/marmitas', icon: ChefHat,    label: 'Marmitas IA',          desc: 'Planejamento semanal' },
-  { href: '/coach',    icon: Brain,      label: 'Análise Nina',         desc: 'Análise comportamental' },
-];
+// The profile lives in the header (avatar), so the bar is: Início, Nutrição,
+// Nina, Corpo and Progresso — each menu with a few screens on one theme.
+const MENUS: Record<MenuKey, MenuDef> = {
+  food: {
+    key: 'food',
+    label: 'Nutrição',
+    icon: UtensilsCrossed,
+    align: 'center',
+    extraPaths: ['/saude'],
+    items: [
+      { href: '/diary',    icon: BookOpen, label: 'Diário',      desc: 'Refeições, água e treinos' },
+      { href: '/marmitas', icon: ChefHat,  label: 'Marmitas IA', desc: 'Planejamento semanal' },
+    ],
+  },
+  body: {
+    key: 'body',
+    label: 'Corpo',
+    icon: Activity,
+    align: 'center',
+    items: [
+      { href: '/body-metrics',      icon: Scale,    label: 'Pesagem',    desc: 'Peso e composição' },
+      { href: '/body-measurements', icon: Ruler,    label: 'Medidas',    desc: 'Circunferências' },
+      { href: '/treinos',           icon: Dumbbell, label: 'Treinos IA', desc: 'Plano semanal' },
+    ],
+  },
+  progress: {
+    key: 'progress',
+    label: 'Progresso',
+    icon: ChartNoAxesCombined,
+    align: 'end',
+    items: [
+      { href: '/history',    icon: TrendingUp, label: 'Evolução',          desc: 'Gráficos e tendências' },
+      { href: '/conquistas', icon: Trophy,     label: 'Conquistas',        desc: 'Nível, sequência e medalhas' },
+      { href: '/ranking',    icon: Medal,      label: 'Ranking',           desc: 'Sua posição por XP' },
+      { href: '/coach',      icon: Brain,      label: `Análise ${COACH_NAME}`, desc: 'Análise comportamental' },
+    ],
+  },
+};
+
+const matches = (pathname: string, href: string) => pathname === href || pathname.startsWith(href + '/');
+
+function menuActive(menu: MenuDef, pathname: string) {
+  return [...menu.items.map((i) => i.href), ...(menu.extraPaths ?? [])].some((h) => matches(pathname, h));
+}
 
 function SubMenu({
   items,
   pathname,
+  align,
   onClose,
 }: {
-  items: typeof SAUDE_SUB_ITEMS;
+  items: SubItem[];
   pathname: string;
+  align: MenuDef['align'];
   onClose: () => void;
 }) {
   return (
-    <div className="absolute bottom-full mb-3 left-1/2 -translate-x-1/2 z-50 animate-slide-up">
+    <div
+      role="menu"
+      className={cn(
+        'absolute bottom-full mb-3 z-50 animate-slide-up',
+        align === 'end' ? 'right-0' : 'left-1/2 -translate-x-1/2',
+      )}
+    >
       <div className="submenu-stagger bg-white dark:bg-zinc-900 border border-zinc-200/60 dark:border-zinc-800/60 rounded-2xl shadow-xl shadow-black/10 dark:shadow-black/50 overflow-hidden min-w-[210px]">
         {items.map(({ href, icon: Icon, label, desc }) => {
-          const active = pathname === href;
+          const active = matches(pathname, href);
           return (
             <Link
               key={href}
               href={href}
+              role="menuitem"
               onClick={onClose}
               className={cn(
                 'flex items-center gap-3 px-4 py-3 transition-[background-color,transform] duration-150 active:scale-[0.98]',
@@ -76,8 +129,8 @@ function SubMenu({
           );
         })}
       </div>
-      {/* Arrow pointer */}
-      <div className="flex justify-center">
+      {/* Arrow pointer (under the tab) */}
+      <div className={cn('flex', align === 'end' ? 'justify-end pr-[30px]' : 'justify-center')}>
         <div className="w-2.5 h-2.5 bg-white dark:bg-zinc-900 border-b border-r border-zinc-200/60 dark:border-zinc-800/60 rotate-45 -mt-[5px]" />
       </div>
     </div>
@@ -85,7 +138,7 @@ function SubMenu({
 }
 
 /** Conteúdo de uma aba comum: indicador, ícone e rótulo. */
-function TabContent({ icon: Icon, label, active }: { icon: typeof Scale; label: string; active: boolean }) {
+function TabContent({ icon: Icon, label, active }: { icon: LucideIcon; label: string; active: boolean }) {
   return (
     <>
       {active && (
@@ -159,29 +212,60 @@ function NinaTab({ active, open, onToggle }: { active: boolean; open: boolean; o
   );
 }
 
+/** Tab that opens a submenu of screens. */
+function MenuTab({
+  menu,
+  pathname,
+  open,
+  onToggle,
+  onClose,
+}: {
+  menu: MenuDef;
+  pathname: string;
+  open: boolean;
+  onToggle: () => void;
+  onClose: () => void;
+}) {
+  const active = menuActive(menu, pathname) || open;
+  return (
+    <div data-nav-menu className="relative flex-1 flex items-center justify-center h-full px-0.5">
+      {open && <SubMenu items={menu.items} pathname={pathname} align={menu.align} onClose={onClose} />}
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        className={tabClass(active)}
+      >
+        <TabContent icon={menu.icon} label={menu.label} active={active} />
+      </button>
+    </div>
+  );
+}
+
 export default function BottomNav() {
   const pathname = usePathname();
   const router = useRouter();
   const [ninaOpen, setNinaOpen] = useState(false);
-  const [saudeOpen, setSaudeOpen] = useState(false);
-  const [bodyOpen,  setBodyOpen]  = useState(false);
-  const saudeRef = useRef<HTMLDivElement>(null);
-  const bodyRef  = useRef<HTMLDivElement>(null);
+  const [openMenu, setOpenMenu] = useState<MenuKey | null>(null);
+  const navRef = useRef<HTMLElement>(null);
 
-  const isSaudeActive = SAUDE_PATHS.some((p) => pathname === p || pathname.startsWith(p + '/'));
-  const isBodyActive  = BODY_PATHS.includes(pathname);
-  const isNinaActive  = pathname === NINA_PATH;
+  const isNinaActive = pathname === NINA_PATH;
 
-  // Close both submenus whenever the route changes
+  // Close every menu whenever the route changes
   const [prevPathname, setPrevPathname] = useState(pathname);
   if (pathname !== prevPathname) {
     setPrevPathname(pathname);
-    setSaudeOpen(false);
-    setBodyOpen(false);
+    setOpenMenu(null);
     setNinaOpen(false);
   }
 
   const closeNina = useCallback(() => setNinaOpen(false), []);
+  const closeMenu = useCallback(() => setOpenMenu(null), []);
+  const toggleMenu = (key: MenuKey) => {
+    setOpenMenu((v) => (v === key ? null : key));
+    setNinaOpen(false);
+  };
 
   // Meal and workout are logged on the dashboard, so missions and XP update
   // right away: there it opens the modal; elsewhere it goes to the dashboard.
@@ -199,18 +283,39 @@ export default function BottomNav() {
     }
   }, [pathname, router]);
 
+  // A tap outside the open submenu (and its tab) closes it; Escape too.
   useEffect(() => {
-    if (!saudeOpen && !bodyOpen) return;
+    if (!openMenu) return;
     function onPointerDown(e: PointerEvent) {
-      if (saudeRef.current && !saudeRef.current.contains(e.target as Node)) setSaudeOpen(false);
-      if (bodyRef.current  && !bodyRef.current.contains(e.target as Node))  setBodyOpen(false);
+      // Tapping another menu tab is left to its own toggle.
+      const target = e.target as Element | null;
+      if (!target?.closest?.('[data-nav-menu]') || !navRef.current?.contains(target)) setOpenMenu(null);
+    }
+    function onKey(e: KeyboardEvent) {
+      if (e.key === 'Escape') setOpenMenu(null);
     }
     document.addEventListener('pointerdown', onPointerDown);
-    return () => document.removeEventListener('pointerdown', onPointerDown);
-  }, [saudeOpen, bodyOpen]);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [openMenu]);
+
+  const menuTab = (key: MenuKey) => (
+    <MenuTab
+      menu={MENUS[key]}
+      pathname={pathname}
+      open={openMenu === key}
+      onToggle={() => toggleMenu(key)}
+      onClose={closeMenu}
+    />
+  );
 
   return (
     <nav
+      ref={navRef}
+      aria-label="Navegação principal"
       className="fixed bottom-0 left-0 right-0 z-40 bg-white/92 dark:bg-zinc-950/97 backdrop-blur-xl border-t border-zinc-200/50 dark:border-zinc-800/40"
       style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
     >
@@ -223,50 +328,20 @@ export default function BottomNav() {
           </Link>
         </div>
 
-        {/* Saúde */}
-        <div ref={saudeRef} className="relative flex-1 flex items-center justify-center h-full px-0.5">
-          {saudeOpen && (
-            <SubMenu items={SAUDE_SUB_ITEMS} pathname={pathname} onClose={() => setSaudeOpen(false)} />
-          )}
-          <button
-            onClick={() => { setSaudeOpen((v) => !v); setBodyOpen(false); }}
-            aria-expanded={saudeOpen}
-            className={tabClass(isSaudeActive || saudeOpen)}
-          >
-            <TabContent icon={HeartPulse} label="Saúde" active={isSaudeActive || saudeOpen} />
-          </button>
-        </div>
+        {menuTab('food')}
 
         {/* Nina (centro) */}
         <div className="relative flex-1 h-full">
           <NinaTab
             active={isNinaActive}
             open={ninaOpen}
-            onToggle={() => { setNinaOpen((v) => !v); setSaudeOpen(false); setBodyOpen(false); }}
+            onToggle={() => { setNinaOpen((v) => !v); setOpenMenu(null); }}
           />
           <NinaActionMenu open={ninaOpen} onClose={closeNina} onSelect={handleNinaAction} />
         </div>
 
-        {/* Corpo */}
-        <div ref={bodyRef} className="relative flex-1 flex items-center justify-center h-full px-0.5">
-          {bodyOpen && (
-            <SubMenu items={BODY_SUB_ITEMS} pathname={pathname} onClose={() => setBodyOpen(false)} />
-          )}
-          <button
-            onClick={() => { setBodyOpen((v) => !v); setSaudeOpen(false); }}
-            aria-expanded={bodyOpen}
-            className={tabClass(isBodyActive || bodyOpen)}
-          >
-            <TabContent icon={Scale} label="Corpo" active={isBodyActive || bodyOpen} />
-          </button>
-        </div>
-
-        {/* Perfil */}
-        <div className="flex-1 h-full px-0.5">
-          <Link href="/profile" className={tabClass(pathname === '/profile')}>
-            <TabContent icon={User} label="Perfil" active={pathname === '/profile'} />
-          </Link>
-        </div>
+        {menuTab('body')}
+        {menuTab('progress')}
 
       </div>
     </nav>
