@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
-import { ChevronLeft, Flame, Shield, Lock, Trophy } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Flame, Shield, Lock, Trophy, Medal } from 'lucide-react';
 import { MAX_LEVEL, MAX_SHIELDS, SHIELD_EVERY, XP, type BadgeStatus, type RewardsSummary, type XpKey } from '@/lib/rewards';
 import { cn } from '@/lib/utils';
 
@@ -103,6 +103,21 @@ export default function ConquistasView({ summary: s }: { summary: RewardsSummary
             : `${s.level.toNext.toLocaleString('pt-BR')} XP para o nível ${s.level.level + 1} de ${MAX_LEVEL}`}
         </p>
       </section>
+
+      {/* Ranking */}
+      <Link
+        href="/ranking"
+        className="group flex items-center gap-3 rounded-3xl bg-white dark:bg-zinc-900/80 border border-zinc-200/60 dark:border-zinc-800/60 p-4 active:scale-[0.99] transition-transform"
+      >
+        <span className="h-10 w-10 rounded-2xl bg-amber-50 dark:bg-amber-950/30 flex items-center justify-center flex-shrink-0">
+          <Medal className="w-5 h-5 text-amber-500" />
+        </span>
+        <span className="flex-1 min-w-0">
+          <span className="block text-[13px] font-semibold text-zinc-800 dark:text-zinc-100">Ranking</span>
+          <span className="block text-[11px] text-zinc-400 dark:text-zinc-500">Compare seu XP com outras pessoas do app</span>
+        </span>
+        <ChevronRight className="w-4 h-4 text-zinc-300 dark:text-zinc-600 flex-shrink-0 transition-transform group-hover:translate-x-0.5" />
+      </Link>
 
       {/* Streak */}
       <section className="rounded-3xl bg-white dark:bg-zinc-900/80 border border-zinc-200/60 dark:border-zinc-800/60 p-4 flex flex-col gap-3">

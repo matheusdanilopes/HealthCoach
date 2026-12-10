@@ -44,6 +44,7 @@ import {
   normalizeProjectionDays,
 } from '@/lib/weight-projection';
 import type { Profile } from '@/types';
+import RankingOptInToggle from '@/components/rewards/RankingOptInToggle';
 
 const PROJECTION_PRESETS = [7, 14, 21, 30];
 
@@ -644,6 +645,27 @@ export default function ProfileClient({ profile, userId, email }: ProfileClientP
           {saved ? 'Salvo com sucesso!' : 'Salvar alterações'}
         </Button>
       </form>
+
+      {/* Ranking (only once db/migrations/005 added the column) */}
+      {profile && 'ranking_opt_in' in profile && (
+        <div className="bg-white dark:bg-zinc-900/80 border border-zinc-200/60 dark:border-zinc-800/60 rounded-2xl overflow-hidden shadow-[0_2px_8px_0_rgb(0,0,0,0.06)] dark:shadow-none">
+          <div className="px-5 py-3.5 border-b border-zinc-50 dark:border-zinc-800/60 flex items-center justify-between">
+            <p className="text-[10px] font-semibold uppercase tracking-widest text-zinc-400 dark:text-zinc-500">
+              Ranking
+            </p>
+            <Link
+              href="/ranking"
+              className="flex items-center gap-0.5 text-[11px] font-medium text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 dark:hover:text-emerald-300 transition-colors"
+            >
+              Ver ranking
+              <ChevronRight size={12} />
+            </Link>
+          </div>
+          <div className="p-5">
+            <RankingOptInToggle optIn={profile.ranking_opt_in === true} />
+          </div>
+        </div>
+      )}
 
       {/* Notificações */}
       <div className="bg-white dark:bg-zinc-900/80 border border-zinc-200/60 dark:border-zinc-800/60 rounded-2xl overflow-hidden shadow-[0_2px_8px_0_rgb(0,0,0,0.06)] dark:shadow-none">

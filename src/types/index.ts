@@ -16,6 +16,8 @@ export interface Profile {
   // % of the workout burn credited back to the day's target (NULL = default).
   exercise_credit_estimated?: number | null;
   exercise_credit_measured?: number | null;
+  // Shows up in the ranking between users (opt-in).
+  ranking_opt_in?: boolean;
 }
 
 export interface FoodLog {

@@ -15,6 +15,8 @@ import RewardsBar from '@/components/rewards/RewardsBar';
 import DailyMissions from '@/components/rewards/DailyMissions';
 import NextStepCard from '@/components/rewards/NextStepCard';
 import RewardsCelebration from '@/components/rewards/RewardsCelebration';
+import RankingCard from '@/components/rewards/RankingCard';
+import type { RankingEntry } from '@/lib/ranking';
 import { dayRecordFromLogs, emptyState, rewardTargets, summarize, type RewardsState } from '@/lib/rewards';
 import type { GuideAction } from '@/lib/daily-guide';
 import { QUICK_ADD_EVENT, parseQuickAdd, type QuickAddKind } from '@/lib/quick-add';
@@ -42,6 +44,9 @@ interface DashboardClientProps {
   /** Rewards state up to yesterday (null if it failed to load). */
   rewardsBase: RewardsState | null;
   todayWeight: number | null;
+  /** Ranking between users (null if unavailable or it failed to load). */
+  ranking?: RankingEntry[] | null;
+  rankingOptIn?: boolean;
   /** Opened from the Nina menu on another page (?add=meal|workout). */
   quickAdd?: QuickAddKind | null;
 }
@@ -64,6 +69,8 @@ export default function DashboardClient({
   projectionDays,
   rewardsBase,
   todayWeight,
+  ranking = null,
+  rankingOptIn = false,
   quickAdd = null,
 }: DashboardClientProps) {
   const router = useRouter();
@@ -306,6 +313,10 @@ export default function DashboardClient({
         )}
 
         {isToday && <DailyMissions summary={rewards} />}
+
+        {isToday && rewardsBase && (
+          <RankingCard userId={userId} optIn={rankingOptIn} entries={ranking} liveXp={rewards.level.xp} />
+        )}
 
         {isToday && (
           <WeightProjectionCard projection={weightProjection} windowDays={projectionDays} />

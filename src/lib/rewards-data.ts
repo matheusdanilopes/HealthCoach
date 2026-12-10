@@ -4,11 +4,12 @@ import { workoutMinutesFromName } from '@/lib/calculations';
 import { emptyDay, foldDays, type DayRecord, type RewardTargets, type RewardsState } from '@/lib/rewards';
 
 // Loads the day records the rewards are computed from: one per day with any
-// food, water, workout or weigh-in, aggregated in SQL.
+// food, water, workout or weigh-in, aggregated in SQL (for one user or many).
 
-const HISTORY_DAYS = 3 * 365;
+export const HISTORY_DAYS = 3 * 365;
 
 type FoodDay = {
+  user_id: string;
   log_date: string;
   kcal: number;
   protein: number;
@@ -21,9 +22,21 @@ type FoodDay = {
 };
 
 export async function getDayRecords(userId: string, from: string, to: string): Promise<DayRecord[]> {
+  return (await getDayRecordsForUsers([userId], from, to)).get(userId) ?? [];
+}
+
+/** Day records of several users at once (three queries in all), by user id. */
+export async function getDayRecordsForUsers(
+  userIds: string[],
+  from: string,
+  to: string,
+): Promise<Map<string, DayRecord[]>> {
+  const result = new Map<string, DayRecord[]>();
+  if (userIds.length === 0) return result;
+
   const [food, water, weights] = await Promise.all([
     sql`
-      SELECT log_date,
+      SELECT user_id, log_date,
         COALESCE(SUM(calories)      FILTER (WHERE calories > 0), 0)  AS kcal,
         COALESCE(SUM(protein)       FILTER (WHERE calories > 0), 0)  AS protein,
         COALESCE(-SUM(calories)     FILTER (WHERE calories < 0), 0)  AS burned,
@@ -33,30 +46,32 @@ export async function getDayRecords(userId: string, from: string, to: string): P
         array_agg(DISTINCT meal_type) FILTER (WHERE calories > 0)    AS meal_types,
         array_agg(food_name)          FILTER (WHERE calories < 0)    AS workouts
       FROM food_logs
-      WHERE user_id = ${userId} AND log_date >= ${from} AND log_date <= ${to}
-      GROUP BY log_date
+      WHERE user_id = ANY(${userIds}::uuid[]) AND log_date >= ${from} AND log_date <= ${to}
+      GROUP BY user_id, log_date
     `,
     sql`
-      SELECT log_date, SUM(amount_ml) AS ml
+      SELECT user_id, log_date, SUM(amount_ml) AS ml
       FROM water_logs
-      WHERE user_id = ${userId} AND log_date >= ${from} AND log_date <= ${to}
-      GROUP BY log_date
+      WHERE user_id = ANY(${userIds}::uuid[]) AND log_date >= ${from} AND log_date <= ${to}
+      GROUP BY user_id, log_date
     `,
     sql`
-      SELECT date, weight FROM body_metrics
-      WHERE user_id = ${userId} AND date >= ${from} AND date <= ${to}
+      SELECT user_id, date, weight FROM body_metrics
+      WHERE user_id = ANY(${userIds}::uuid[]) AND date >= ${from} AND date <= ${to}
     `,
   ]);
 
-  const days = new Map<string, DayRecord>();
-  const day = (date: string) => {
-    let r = days.get(date);
-    if (!r) days.set(date, (r = emptyDay(date)));
+  const days = new Map<string, Map<string, DayRecord>>();
+  const day = (userId: string, date: string) => {
+    let byDate = days.get(userId);
+    if (!byDate) days.set(userId, (byDate = new Map()));
+    let r = byDate.get(date);
+    if (!r) byDate.set(date, (r = emptyDay(date)));
     return r;
   };
 
   for (const f of food as FoodDay[]) {
-    const r = day(f.log_date);
+    const r = day(String(f.user_id), f.log_date);
     const workouts = f.workouts ?? [];
     r.consumedKcal = Number(f.kcal) || 0;
     r.protein = Number(f.protein) || 0;
@@ -68,18 +83,21 @@ export async function getDayRecords(userId: string, from: string, to: string): P
     r.hasWorkout = workouts.length > 0;
     r.workoutMinutes = workouts.reduce((s, name) => s + workoutMinutesFromName(name), 0);
   }
-  for (const w of water as Array<{ log_date: string; ml: number }>) {
-    day(w.log_date).waterMl += Number(w.ml) || 0;
+  for (const w of water as Array<{ user_id: string; log_date: string; ml: number }>) {
+    day(String(w.user_id), w.log_date).waterMl += Number(w.ml) || 0;
   }
-  for (const b of weights as Array<{ date: string; weight: number }>) {
+  for (const b of weights as Array<{ user_id: string; date: string; weight: number }>) {
     const weight = Number(b.weight);
     if (!(weight > 0)) continue;
-    const r = day(b.date);
+    const r = day(String(b.user_id), b.date);
     r.weighed = true;
     r.weight = weight;
   }
 
-  return [...days.values()].sort((a, b) => a.date.localeCompare(b.date));
+  for (const [userId, byDate] of days) {
+    result.set(userId, [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date)));
+  }
+  return result;
 }
 
 export interface RewardsData {
