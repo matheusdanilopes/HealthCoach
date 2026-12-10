@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { ChevronLeft, Flame, Shield, Lock, Trophy } from 'lucide-react';
-import { MAX_SHIELDS, SHIELD_EVERY, XP, type BadgeStatus, type RewardsSummary, type XpKey } from '@/lib/rewards';
+import { MAX_LEVEL, MAX_SHIELDS, SHIELD_EVERY, XP, type BadgeStatus, type RewardsSummary, type XpKey } from '@/lib/rewards';
 import { cn } from '@/lib/utils';
 
 const XP_RULES: Array<{ key: XpKey; emoji: string; label: string; xp: number }> = [
@@ -98,7 +98,9 @@ export default function ConquistasView({ summary: s }: { summary: RewardsSummary
           <div className="h-full rounded-full bg-white" style={{ width: `${Math.max(s.level.progress * 100, 2)}%` }} />
         </div>
         <p className="mt-1.5 text-[11px] text-violet-100/90 tabular-nums">
-          {s.level.toNext.toLocaleString('pt-BR')} XP para o nível {s.level.level + 1}
+          {s.level.maxed
+            ? 'Nível máximo alcançado'
+            : `${s.level.toNext.toLocaleString('pt-BR')} XP para o nível ${s.level.level + 1} de ${MAX_LEVEL}`}
         </p>
       </section>
 

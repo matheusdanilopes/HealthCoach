@@ -10,6 +10,8 @@ import {
   foldDays,
   isPerfectDay,
   levelFromXp,
+  levelTitle,
+  MAX_LEVEL,
   summarize,
   xpForLevel,
   XP,
@@ -85,15 +87,23 @@ test('XP of a day', () => {
 });
 
 test('levels', () => {
-  assert.deepEqual([1, 2, 3, 4, 5].map(xpForLevel), [0, 100, 300, 600, 1000]);
+  assert.deepEqual([1, 2, 3, 4, 5].map(xpForLevel), [0, 100, 400, 900, 1600]);
   assert.equal(levelFromXp(0).level, 1);
   assert.equal(levelFromXp(99).level, 1);
   assert.equal(levelFromXp(100).level, 2);
-  const l = levelFromXp(450);
+  const l = levelFromXp(550);
   assert.equal(l.level, 3);
   assert.equal(l.into, 150);
-  assert.equal(l.toNext, 150);
-  assert.equal(l.title, 'Em ritmo');
+  assert.equal(l.toNext, 350);
+  assert.equal(l.title, 'Iniciante');
+  // A year of ~80 XP/day sits in the lower-middle of the scale.
+  assert.equal(levelFromXp(365 * 80).level, 18);
+  assert.equal(levelFromXp(365 * 80).title, 'Constante');
+  assert.equal(levelTitle(5), 'Aprendiz');
+  const top = levelFromXp(10_000_000);
+  assert.equal(top.level, MAX_LEVEL);
+  assert.equal(top.title, 'Lenda');
+  assert.equal(top.maxed, true);
 });
 
 test('streak grows day by day and resets after an uncovered gap', () => {
@@ -127,7 +137,7 @@ test('badges unlock on the day the goal is reached', () => {
   assert.equal(s.unlocked.streak_3, '2026-12-03');
   assert.equal(s.unlocked.streak_7, '2026-12-07');
   assert.equal(s.unlocked.water_7, '2026-12-07');
-  assert.equal(s.unlocked.level_5, undefined);
+  assert.equal(s.unlocked.level_10, undefined);
 });
 
 test('weight loss badges count from the first weigh-in', () => {

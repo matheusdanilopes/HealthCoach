@@ -41,7 +41,7 @@ export default memo(function RewardsBar({ summary }: RewardsBarProps) {
           />
         </span>
         <span className="mt-1 block text-[10px] tabular-nums text-zinc-400 dark:text-zinc-500 truncate">
-          {level.toNext.toLocaleString('pt-BR')} XP para o nível {level.level + 1}
+          {level.maxed ? 'Nível máximo alcançado' : `${level.toNext.toLocaleString('pt-BR')} XP para o nível ${level.level + 1}`}
         </span>
       </span>
 

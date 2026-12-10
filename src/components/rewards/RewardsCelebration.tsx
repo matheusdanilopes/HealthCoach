@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { cn } from '@/lib/utils';
-import { XP, type BadgeStatus, type RewardsSummary } from '@/lib/rewards';
+import { LEVEL_CURVE_VERSION, XP, type BadgeStatus, type RewardsSummary } from '@/lib/rewards';
 
 // Instant feedback for progress: a toast for each mission completed while the
 // app is open, and a full-screen celebration for level-ups and new badges.
@@ -12,7 +12,8 @@ import { XP, type BadgeStatus, type RewardsSummary } from '@/lib/rewards';
 
 type Toast = { id: number; emoji: string; heading: string; text: string; xp: number };
 type Overlay = { intro: boolean; level: { level: number; title: string } | null; badges: BadgeStatus[] };
-type Seen = { level: number; badges: string[] };
+/** v = level curve the saved level was computed on (missing = first curve). */
+type Seen = { level: number; badges: string[]; v?: number };
 
 const MISSION_EMOJI: Record<string, string> = { meals: '🍽️', water: '💧', protein: '🥩', calories: '🎯', workout: '💪' };
 const CONFETTI_COLORS = ['#10b981', '#8b5cf6', '#f59e0b', '#0ea5e9', '#f43f5e', '#facc15'];
@@ -106,7 +107,7 @@ export default function RewardsCelebration({ userId, summary }: { userId: string
     if (overlay) return;
     const unlocked = unlockedIds ? unlockedIds.split(',') : [];
     const seen = readSeen(userId);
-    const now: Seen = { level: summary.level.level, badges: unlocked };
+    const now: Seen = { level: summary.level.level, badges: unlocked, v: LEVEL_CURVE_VERSION };
 
     if (!seen) {
       writeSeen(userId, now);
@@ -121,9 +122,16 @@ export default function RewardsCelebration({ userId, summary }: { userId: string
       return;
     }
 
+    // A level saved on an older curve is replaced by today's level without a
+    // celebration, so level-ups on the new curve are celebrated from here on.
+    const seenLevel = seen.v === LEVEL_CURVE_VERSION ? seen.level : now.level;
     const newBadges = summary.badges.filter((b) => b.unlockedOn && !seen.badges.includes(b.id));
-    const levelUp = summary.level.level > seen.level;
-    writeSeen(userId, { level: Math.max(seen.level, now.level), badges: [...new Set([...seen.badges, ...unlocked])] });
+    const levelUp = summary.level.level > seenLevel;
+    writeSeen(userId, {
+      level: Math.max(seenLevel, now.level),
+      badges: [...new Set([...seen.badges, ...unlocked])],
+      v: LEVEL_CURVE_VERSION,
+    });
     if (newBadges.length || levelUp) {
       setOverlay({
         intro: false,

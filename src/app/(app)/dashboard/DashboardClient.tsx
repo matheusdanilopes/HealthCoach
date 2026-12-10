@@ -253,6 +253,15 @@ export default function DashboardClient({
           isToday={isToday}
         />
 
+        <WaterTracker
+          logs={waterLogs}
+          target={waterTarget}
+          baseTarget={profile?.target_water_ml ?? 2500}
+          date={selectedDate}
+          onAdded={handleWaterAdded}
+          mealHydrationMl={mealHydrationMl}
+        />
+
         {/* Quick actions */}
         <div className="flex gap-2.5">
           <button
@@ -283,15 +292,6 @@ export default function DashboardClient({
         )}
 
         {isToday && <DailyMissions summary={rewards} />}
-
-        <WaterTracker
-          logs={waterLogs}
-          target={waterTarget}
-          baseTarget={profile?.target_water_ml ?? 2500}
-          date={selectedDate}
-          onAdded={handleWaterAdded}
-          mealHydrationMl={mealHydrationMl}
-        />
 
         {isToday && (
           <WeightProjectionCard projection={weightProjection} windowDays={projectionDays} />

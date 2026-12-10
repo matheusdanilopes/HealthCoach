@@ -263,19 +263,27 @@ export function dayXp(r: DayRecord, t: RewardTargets, missions = dayMissions(r, 
 
 // ─── Levels ──────────────────────────────────────────────────────────────────
 
-/** Total XP needed to reach a level: 0, 100, 300, 600, 1000, 1500… */
+// 50 levels on a quadratic curve: the first ones come in days, the last ones
+// take years. A regular day is worth ~60–100 XP and a perfect one 140, so a
+// year of logging lands around level 18 of 50.
+export const MAX_LEVEL = 50;
+/** Bump when the curve changes, so the dashboard doesn't celebrate (or skip) level-ups computed on the old one. */
+export const LEVEL_CURVE_VERSION = 2;
+
+/** Total XP needed to reach a level: 0, 100, 400, 900, 1.600… (100·(n−1)²). */
 export function xpForLevel(level: number): number {
-  return 50 * level * (level - 1);
+  return 100 * (level - 1) ** 2;
 }
 
+/** One title per 5 levels; the last level has its own. */
 const LEVEL_TITLES = [
   'Iniciante', 'Aprendiz', 'Em ritmo', 'Constante', 'Dedicado',
   'Focado', 'Disciplinado', 'Determinado', 'Inspirador', 'Mestre dos hábitos',
 ];
 
 export function levelTitle(level: number): string {
-  if (level >= 15) return 'Lenda';
-  return LEVEL_TITLES[Math.min(level, LEVEL_TITLES.length) - 1] ?? LEVEL_TITLES[0];
+  if (level >= MAX_LEVEL) return 'Lenda';
+  return LEVEL_TITLES[Math.min(Math.floor(Math.max(level, 1) / 5), LEVEL_TITLES.length - 1)];
 }
 
 export interface LevelInfo {
@@ -287,15 +295,19 @@ export interface LevelInfo {
   span: number;
   progress: number;
   toNext: number;
+  maxed: boolean;
 }
 
 export function levelFromXp(xp: number): LevelInfo {
   let level = 1;
-  while (xpForLevel(level + 1) <= xp) level++;
+  while (level < MAX_LEVEL && xpForLevel(level + 1) <= xp) level++;
   const start = xpForLevel(level);
+  if (level >= MAX_LEVEL) {
+    return { level, title: levelTitle(level), xp, into: xp - start, span: 0, progress: 1, toNext: 0, maxed: true };
+  }
   const span = xpForLevel(level + 1) - start;
   const into = xp - start;
-  return { level, title: levelTitle(level), xp, into, span, progress: clamp01(into / span), toNext: span - into };
+  return { level, title: levelTitle(level), xp, into, span, progress: clamp01(into / span), toNext: span - into, maxed: false };
 }
 
 // ─── Badges ──────────────────────────────────────────────────────────────────
@@ -334,8 +346,9 @@ export const BADGES: BadgeDef[] = [
   { id: 'loss_5',       emoji: '🏆', title: '5 kg a menos',       description: 'Perca 5 kg desde a primeira pesagem',       counter: 'weightLost',    goal: 5 },
   { id: 'active_30',    emoji: '📅', title: 'Mês de hábitos',     description: 'Registre 30 dias',                          counter: 'activeDays',    goal: 30 },
   { id: 'active_100',   emoji: '🏛️', title: 'Centenário',         description: 'Registre 100 dias',                         counter: 'activeDays',    goal: 100 },
-  { id: 'level_5',      emoji: '🚀', title: 'Nível 5',            description: 'Alcance o nível 5',                         counter: 'level',         goal: 5 },
-  { id: 'level_10',     emoji: '👑', title: 'Nível 10',           description: 'Alcance o nível 10',                        counter: 'level',         goal: 10 },
+  { id: 'level_10',     emoji: '🚀', title: 'Nível 10',           description: 'Alcance o nível 10',                        counter: 'level',         goal: 10 },
+  { id: 'level_25',     emoji: '👑', title: 'Nível 25',           description: 'Alcance o nível 25',                        counter: 'level',         goal: 25 },
+  { id: 'level_50',     emoji: '🐉', title: 'Lenda',              description: 'Alcance o nível 50, o máximo',              counter: 'level',         goal: 50 },
 ];
 
 // ─── State (fold over the days) ─────────────────────────────────────────────

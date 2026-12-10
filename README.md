@@ -67,9 +67,9 @@ O app usa Postgres no [Neon](https://neon.tech) via `@neondatabase/serverless` (
 O dashboard reforça a constância em vez de só registrar números. Tudo é calculado a partir dos registros existentes (`food_logs`, `water_logs`, `body_metrics`), sem tabela nova (`src/lib/rewards.ts`, `src/lib/rewards-data.ts`).
 
 - **Missões do dia**: registrar 3 refeições, bater a água, atingir a proteína (≥ 90%), fechar as calorias no alvo (80–110%) e, como bônus, se movimentar. Todas as missões (menos o bônus) = **dia perfeito**.
-- **XP e níveis**: +10 por dia com registro, +20/+20/+20/+25 por missão, +15 treino, +25 dia perfeito, +5 pesagem. Nível *n* pede `50·n·(n−1)` XP. Dias abaixo da meta não tiram XP.
+- **XP e níveis**: +10 por dia com registro, +20/+20/+20/+25 por missão, +15 treino, +25 dia perfeito, +5 pesagem. São 50 níveis e o nível *n* pede `100·(n−1)²` XP: os primeiros vêm em dias, e um ano de registros fica por volta do nível 18. Dias abaixo da meta não tiram XP. Ao mudar a curva, suba `LEVEL_CURVE_VERSION` para o app não celebrar (nem pular) subidas calculadas na curva antiga.
 - **Sequência**: qualquer registro mantém. A cada 7 dias seguidos ganha-se um escudo (máx. 2), que cobre um dia sem registro.
-- **Conquistas**: 22 medalhas (sequência, água, proteína, treinos, peso perdido, níveis…) em `/conquistas`. Usam as metas *atuais* do Perfil também para dias antigos.
+- **Conquistas**: 23 medalhas (sequência, água, proteína, treinos, peso perdido, níveis…) em `/conquistas`. Usam as metas *atuais* do Perfil também para dias antigos.
 - **Celebrações**: toast a cada missão cumprida e tela com confete ao subir de nível ou ganhar medalha (o que já foi celebrado fica no `localStorage`).
 - **Próximo passo** (`src/lib/daily-guide.ts`): dica por regras conforme o horário e o que falta, com ação de um toque (registrar refeição, +água, treino). A **Dica da Nina** (`POST /api/coach/tip`) é gerada pela IA a partir dos registros do dia, uma vez por período (manhã, tarde, noite) e guardada no aparelho; o usuário pode pedir outra até 3 vezes por período.
 
