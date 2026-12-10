@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import dynamic from 'next/dynamic';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
-import { Scale, Plus, Sparkles, Dumbbell } from 'lucide-react';
+import { Scale } from 'lucide-react';
 import DailySummaryCard from '@/components/dashboard/DailySummaryCard';
 import MealsOverview from '@/components/dashboard/MealsOverview';
 import WeekStrip from '@/components/dashboard/WeekStrip';
@@ -300,31 +300,6 @@ export default function DashboardClient({
           onAdded={handleWaterAdded}
           mealHydrationMl={mealHydrationMl}
         />
-
-        {/* Quick actions */}
-        <div className="flex gap-2.5">
-          <button
-            onClick={() => handleAddMeal(suggestedMeal)}
-            className="group flex-1 min-w-0 flex items-center gap-3 h-14 pl-2 pr-4 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg shadow-emerald-600/25 transition-all duration-200 active:scale-[0.98]"
-          >
-            <span className="h-10 w-10 flex-shrink-0 rounded-xl bg-white/15 flex items-center justify-center">
-              <Sparkles className="w-5 h-5" />
-            </span>
-            <span className="flex-1 min-w-0 text-left leading-tight">
-              <span className="block text-[14px] font-semibold">Registrar refeição</span>
-              <span className="block text-[11px] text-emerald-100/90 truncate">Texto, foto ou voz</span>
-            </span>
-            <Plus className="w-5 h-5 flex-shrink-0 transition-transform duration-200 group-hover:rotate-90" strokeWidth={2.5} />
-          </button>
-          <button
-            onClick={() => setAddWorkoutOpen(true)}
-            className="flex-shrink-0 flex flex-col items-center justify-center gap-0.5 h-14 w-[72px] rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/70 dark:border-zinc-800/70 text-orange-500 shadow-[0_1px_2px_0_rgb(0,0,0,0.04)] dark:shadow-none hover:border-zinc-300 dark:hover:border-zinc-700 transition-all duration-200 active:scale-95"
-            aria-label="Registrar treino"
-          >
-            <Dumbbell className="w-5 h-5" />
-            <span className="text-[11px] font-semibold text-zinc-700 dark:text-zinc-200">Treino</span>
-          </button>
-        </div>
 
         {isToday && (
           <NextStepCard userId={userId} record={todayRecord} targets={targets} onAction={handleGuideAction} />
