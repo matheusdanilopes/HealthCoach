@@ -129,7 +129,8 @@ export default memo(function DailySummaryCard({
     return { protein, carbs: Math.max(Math.round(carbsKcal / KCAL_PER_G.carbs), 0), fat };
   }, [target, proteinTarget]);
 
-  const deficit = tdee ? tdee - target : null;
+  // Actual balance of the day: daily expenditure minus what was eaten (net of credited exercise).
+  const deficit = tdee ? tdee - net : null;
 
   return (
     <section
