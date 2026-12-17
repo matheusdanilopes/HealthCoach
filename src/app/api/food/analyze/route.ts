@@ -48,6 +48,7 @@ ANÁLISE DE IMAGEM:
 • Não assuma prato cheio automaticamente — estime pelo que é visível
 • Fotos exageram volume; considere profundidade limitada da câmera
 • Prefira estimativa conservadora e indique confidence "medium" ou "low"
+• Se o usuário enviar texto junto da foto, use-o para corrigir/complementar: pesos, ingredientes ocultos (óleo, molho, recheio), preparo e itens fora da foto. Quantidades informadas explicitamente prevalecem sobre a estimativa visual
 
 ÂNCORAS TACO (calibração obrigatória — não extrapole):
 • Frango cozido/desfiado: 159 kcal/100g → recheio 60g: 95 kcal | P 19g C 0g G 2g
@@ -226,9 +227,14 @@ export async function POST(req: Request) {
           { status: 413 }
         );
       }
+      const note = typeof body.description === 'string' ? body.description.trim().slice(0, 500) : '';
       parts = [
         { inlineData: { mimeType, data: body.imageBase64 } },
-        { text: 'Analise esta foto de refeição.' },
+        {
+          text: note
+            ? `Analise esta foto de refeição. Informações do usuário (priorize-as sobre a estimativa visual para quantidades, ingredientes e preparo): ${note}`
+            : 'Analise esta foto de refeição.',
+        },
       ];
     } else {
       return NextResponse.json({ error: 'Invalid type' }, { status: 400 });
