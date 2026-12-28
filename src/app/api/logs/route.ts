@@ -10,11 +10,10 @@ export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
   const date = searchParams.get('date') ?? brazilToday();
 
+  // SELECT * so the diary keeps working before migration 006 adds the review columns.
   const [foodData, waterData] = await Promise.all([
     sql`
-      SELECT id, user_id, food_name, meal_type, calories, protein, carbs, fat,
-             hydration_ml, hydration_source, hydration_confidence, exercise_source, created_at
-      FROM food_logs
+      SELECT * FROM food_logs
       WHERE user_id = ${session.user.id} AND log_date = ${date}
       ORDER BY created_at
     `,

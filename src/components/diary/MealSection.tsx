@@ -3,6 +3,8 @@
 import { useState } from 'react';
 import { Plus, Trash2, ChevronDown, Pencil, Droplets } from 'lucide-react';
 import { getMealLabel, getMealIcon, cn } from '@/lib/utils';
+import CoachAvatar from '@/components/chat/CoachAvatar';
+import FoodRatingBadge from '@/components/diary/FoodRatingBadge';
 import type { FoodLog, MealType } from '@/types';
 
 interface MealSectionProps {
@@ -30,6 +32,8 @@ export default function MealSection({ mealType, logs, onAdd, onDelete, onEdit }:
 
   const totalCal = logs.reduce((sum, l) => sum + l.calories, 0);
   const hasLogs = logs.length > 0;
+  // One sentence per meal: the most recent (logs come oldest first).
+  const note = logs.findLast((l) => l.review_note)?.review_note;
 
   async function handleDelete(id: string) {
     setDeletingId(id);
@@ -111,6 +115,7 @@ export default function MealSection({ mealType, logs, onAdd, onDelete, onEdit }:
                         <p className="text-[13px] text-zinc-800 dark:text-zinc-200 truncate font-medium">
                           {log.food_name}
                         </p>
+                        {log.review_rating && <FoodRatingBadge rating={log.review_rating} />}
                         {(log.hydration_ml ?? 0) > 0 && (
                           <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-teal-50 dark:bg-teal-950/40 border border-teal-100 dark:border-teal-900/40 flex-shrink-0">
                             <Droplets size={8} className="text-teal-500" />
@@ -151,6 +156,13 @@ export default function MealSection({ mealType, logs, onAdd, onDelete, onEdit }:
                   </li>
                 ))}
               </ul>
+
+              {note && (
+                <div className="flex items-start gap-2.5 px-4 py-3 border-t border-zinc-50 dark:border-zinc-800/40 bg-emerald-50/50 dark:bg-emerald-950/15">
+                  <CoachAvatar size={22} />
+                  <p className="flex-1 text-[12px] leading-snug text-zinc-600 dark:text-zinc-300 pt-0.5">{note}</p>
+                </div>
+              )}
 
               {/* Add button */}
               <button

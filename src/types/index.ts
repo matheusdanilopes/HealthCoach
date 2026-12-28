@@ -20,6 +20,9 @@ export interface Profile {
   ranking_opt_in?: boolean;
 }
 
+/** Nina's badge for a logged food. */
+export type FoodRating = 'good' | 'ok' | 'attention';
+
 export interface FoodLog {
   id: string;
   user_id: string;
@@ -35,6 +38,9 @@ export interface FoodLog {
   hydration_confidence: 'high' | 'medium' | 'low' | null;
   // Workouts only (negative calories): where the burn came from. NULL = estimated.
   exercise_source?: 'measured' | 'estimated' | null;
+  // Nina's review; the sentence is only on the last food of each saved meal.
+  review_rating?: FoodRating | null;
+  review_note?: string | null;
 }
 
 export interface WaterLog {

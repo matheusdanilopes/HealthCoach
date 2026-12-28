@@ -60,6 +60,7 @@ O app usa Postgres no [Neon](https://neon.tech) via `@neondatabase/serverless` (
    WHERE a.rating = -1 ORDER BY a.rated_at DESC;
   ```
 
+- **Avaliação dos alimentos** (`POST /api/food/review`, `src/lib/food-review.ts`): depois de salvar, uma única chamada por refeição (raciocínio mínimo) gera um selo por alimento e uma frase, a partir das metas e dos totais e principais alimentos do dia e da véspera. Fica em `food_logs.review_rating`/`review_note` (`db/migrations/006_food_review.sql`); alimento já avaliado não gasta IA de novo, a menos que seja editado. Enquanto a migration não rodar, a avaliação fica desligada.
 - Requer a tabela `chat_messages` (final de `db/schema.sql`). Sem ela o chat funciona, mas sem recuperação da resposta nem avaliação.
 
 ## Recompensas e dicas do dia

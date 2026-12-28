@@ -38,6 +38,8 @@ interface AIFoodLoggerProps {
   defaultMeal?: MealType | null;
   date?: string;
   onAdded: (log: FoodLog) => void;
+  /** Called once per confirmation with everything it saved. */
+  onSaved?: (logs: FoodLog[]) => void;
 }
 
 const MAX_IMAGE_MB = 15;
@@ -150,6 +152,7 @@ function AIFoodLoggerModal({
   defaultMeal,
   date,
   onAdded,
+  onSaved,
 }: AIFoodLoggerProps) {
   const [tab, setTab] = useState<'text' | 'image' | 'manual' | 'voice'>('text');
   const [mealType, setMealType] = useState<MealType | null>(defaultMeal ?? null);
@@ -504,16 +507,19 @@ function AIFoodLoggerModal({
     );
 
     const newSaved = new Set(savedIndices);
+    const savedLogs: FoodLog[] = [];
     let failCount = 0;
     for (const outcome of outcomes) {
       if (outcome.status === 'fulfilled') {
         newSaved.add(outcome.value.index);
         onAdded(outcome.value.log);
+        savedLogs.push(outcome.value.log);
       } else {
         failCount++;
       }
     }
     setSavedIndices(newSaved);
+    if (savedLogs.length > 0) onSaved?.(savedLogs);
 
     if (failCount === 0) {
       onClose();

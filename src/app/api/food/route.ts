@@ -4,6 +4,7 @@ import { insertInto, sql, updateWhere } from '@/lib/db';
 import { brazilToday } from '@/lib/timezone';
 import { detectBeverage } from '@/lib/beverages';
 import { normalizeExerciseSource } from '@/lib/calculations';
+import { clearStaleReview } from '@/lib/food-review-data';
 
 const FOOD_FIELDS = 'id, food_name, meal_type, calories, protein, carbs, fat, hydration_ml, hydration_source, hydration_confidence, exercise_source, created_at';
 
@@ -88,11 +89,14 @@ export async function PATCH(req: Request) {
   if (meal_type) baseUpdate.meal_type = meal_type;
 
   try {
+    await clearStaleReview(session.user.id, id, {
+      food_name, calories, protein: protein ?? null, carbs: carbs ?? null, fat: fat ?? null,
+    });
     const [row] = await updateWhere(
       'food_logs',
       { ...baseUpdate, ...hydration },
       { id, user_id: session.user.id },
-      { returning: FOOD_FIELDS },
+      { returning: '*' }, // includes the review when the columns exist
     );
     if (!row) return NextResponse.json({ error: 'Registro não encontrado' }, { status: 404 });
     return NextResponse.json({ ...row, user_id: session.user.id });
