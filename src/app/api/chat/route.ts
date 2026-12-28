@@ -30,6 +30,7 @@ import { formatSSE } from '@/lib/chat/sse';
 import { isUuid, newId } from '@/lib/chat/recovery';
 import { saveAssistantMessage, saveUserMessage } from '@/lib/chat/store';
 import { queryHistory } from '@/lib/chat/history';
+import { reviewFoodLogs } from '@/lib/food-review-data';
 import {
   MAX_REPLY_TOKENS,
   buildSystemInstruction,
@@ -116,6 +117,7 @@ export async function POST(req: Request) {
       // ping para saber se a conexão ainda está de pé.
       const ping = setInterval(() => send('ping', {}), PING_MS);
 
+      const loggedIds: string[] = [];
       const turn = (async () => {
         try {
           await saveUserMessage({ id: questionId, userId, conversationId, content: question });
@@ -133,7 +135,14 @@ export async function POST(req: Request) {
               logDate: brazilToday(),
               thinking: thinkingFor(intent),
             },
-            deps
+            {
+              ...deps,
+              insertFoodLog: async (row) => {
+                const log = await deps.insertFoodLog(row);
+                if (typeof log?.id === 'string') loggedIds.push(log.id);
+                return log;
+              },
+            }
           );
 
           // Grava antes do "done": se o cliente caiu, é daqui que ele busca.
@@ -162,6 +171,11 @@ export async function POST(req: Request) {
       // Mantém a função viva até o turno terminar mesmo se o cliente sair —
       // senão a resposta nunca era gravada.
       after(turn);
+      // Foods logged in the chat get their diary badge too, after the reply.
+      after(turn.then(async () => {
+        try { await reviewFoodLogs(userId, loggedIds); }
+        catch (err) { console.error('[chat] food review failed:', err instanceof Error ? err.message : err); }
+      }));
     },
     cancel() {
       // Cliente desconectou: o turno segue (ver after acima), só para de enviar.

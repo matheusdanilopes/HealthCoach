@@ -57,6 +57,10 @@ CREATE TABLE IF NOT EXISTS food_logs (
 -- IA/MET, passos etc. = 'estimated'; NULL = registro antigo (conta como estimado).
 ALTER TABLE food_logs ADD COLUMN IF NOT EXISTS exercise_source text
   CHECK (exercise_source = ANY (ARRAY['measured','estimated']));
+-- Avaliação da Nina: selo por alimento e uma frase, só no último de cada registro.
+ALTER TABLE food_logs ADD COLUMN IF NOT EXISTS review_rating text
+  CHECK (review_rating = ANY (ARRAY['good','ok','attention']));
+ALTER TABLE food_logs ADD COLUMN IF NOT EXISTS review_note text;
 CREATE INDEX IF NOT EXISTS idx_food_logs_user_date ON food_logs (user_id, log_date);
 CREATE INDEX IF NOT EXISTS idx_food_logs_hydration ON food_logs (user_id, log_date) WHERE hydration_ml > 0;
 

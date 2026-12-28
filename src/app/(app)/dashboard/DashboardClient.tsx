@@ -2,6 +2,8 @@
 
 import { useState, useCallback, useEffect, useEffectEvent, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
+import { useFoodReview } from '@/components/diary/useFoodReview';
+import FoodReviewToast from '@/components/diary/FoodReviewToast';
 import dynamic from 'next/dynamic';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
@@ -75,6 +77,7 @@ export default function DashboardClient({
 }: DashboardClientProps) {
   const router = useRouter();
   const [foodLogs, setFoodLogs] = useState<FoodLog[]>(initialFoodLogs);
+  const { toast, requestReview, dismiss } = useFoodReview(setFoodLogs);
   const [waterLogs, setWaterLogs] = useState<WaterLogEntry[]>(initialWaterLogs);
   const [addFoodOpen, setAddFoodOpen] = useState(quickAdd === 'meal');
   const [defaultMeal, setDefaultMeal] = useState<MealType | null>(
@@ -342,7 +345,9 @@ export default function DashboardClient({
         defaultMeal={defaultMeal}
         date={selectedDate}
         onAdded={handleFoodAdded}
+        onSaved={requestReview}
       />
+      <FoodReviewToast toast={toast} onDismiss={dismiss} />
       <AddWorkoutModal
         open={addWorkoutOpen}
         onClose={() => setAddWorkoutOpen(false)}

@@ -4,6 +4,8 @@ import { useState, useCallback, useEffect, useMemo, useRef, type FormEvent } fro
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import MealSection from '@/components/diary/MealSection';
+import { useFoodReview } from '@/components/diary/useFoodReview';
+import FoodReviewToast from '@/components/diary/FoodReviewToast';
 import dynamic from 'next/dynamic';
 import { Dumbbell, Plus, ChevronLeft, ChevronRight, Trash2, Sparkles, Droplets, Clock } from 'lucide-react';
 import { cn, todayISO, suggestMealType } from '@/lib/utils';
@@ -33,6 +35,7 @@ interface DiaryClientProps {
 
 export default function DiaryClient({ userId, serverDate, targetCalories, targetWater, creditSettings }: DiaryClientProps) {
   const [logs, setLogs] = useState<FoodLog[]>([]);
+  const { toast, requestReview, dismiss } = useFoodReview(setLogs);
   const [waterLogs, setWaterLogs] = useState<WaterLogEntry[]>([]);
   const [addFoodOpen, setAddFoodOpen] = useState(false);
   const [addWorkoutOpen, setAddWorkoutOpen] = useState(false);
@@ -123,7 +126,9 @@ export default function DiaryClient({ userId, serverDate, targetCalories, target
 
   const handleUpdated = useCallback((updated: FoodLog) => {
     setLogs((prev) => prev.map((l) => (l.id === updated.id ? updated : l)));
-  }, []);
+    // Only asks when the edit changed the food (the server drops the old review).
+    void requestReview([updated]);
+  }, [requestReview]);
 
   async function handleDeleteWorkout(id: string) {
     setDeletingWorkoutId(id);
@@ -508,6 +513,7 @@ export default function DiaryClient({ userId, serverDate, targetCalories, target
         defaultMeal={activeMeal}
         date={selectedDate}
         onAdded={handleFoodAdded}
+        onSaved={requestReview}
       />
       <AddWorkoutModal
         open={addWorkoutOpen}
@@ -524,6 +530,7 @@ export default function DiaryClient({ userId, serverDate, targetCalories, target
         log={editingLog}
         onUpdated={handleUpdated}
       />
+      <FoodReviewToast toast={toast} onDismiss={dismiss} />
     </div>
   );
 }
