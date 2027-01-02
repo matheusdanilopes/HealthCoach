@@ -1,9 +1,48 @@
 import { useId } from 'react';
 import { cn } from '@/lib/utils';
 import { COACH_NAME } from '@/lib/coach-persona';
+import type { NinaMood } from '@/lib/nina-companion';
+
+/** Plant in her hair: grows with the user's level (see nina-companion). */
+function Plant({ stage }: { stage: number }) {
+  const petals = (x: number, y: number, r: number, fill: string) => (
+    <g key={`${x}-${y}`}>
+      {[0, 72, 144, 216, 288].map((a) => (
+        <circle key={a} cx={x} cy={y - r} r={r * 0.72} fill={fill} transform={`rotate(${a} ${x} ${y})`} />
+      ))}
+      <circle cx={x} cy={y} r={r * 0.6} fill="#fbbf24" />
+    </g>
+  );
+  return (
+    <>
+      <path d="M36 7.5c3.5-4 8-4.2 10-3.6-.6 3.6-4 7-9.5 6.4z" fill="#86efac" />
+      <path d="M37 9.6c2.6-1.6 4.8-2.8 7.4-4.2" fill="none" stroke="#15803d" strokeWidth="0.9" strokeLinecap="round" />
+      {stage >= 1 && <path d="M28 7.5c-3.5-4-8-4.2-10-3.6.6 3.6 4 7 9.5 6.4z" fill="#4ade80" />}
+      {stage === 2 && <ellipse cx="32" cy="6" rx="2.6" ry="3.6" fill="#f472b6" />}
+      {stage >= 3 && petals(32, 7, 2.9, '#f9a8d4')}
+      {stage >= 4 && [petals(21, 13, 2.2, '#fde68a'), petals(43.5, 13, 2.2, '#c4b5fd')]}
+    </>
+  );
+}
+
+const EYES: Record<NinaMood, string> = {
+  calm:   'M25.5 31c1-1.4 3-1.4 4 0M34.5 31c1-1.4 3-1.4 4 0',
+  happy:  'M25.5 31c1-1.4 3-1.4 4 0M34.5 31c1-1.4 3-1.4 4 0',
+  proud:  'M25 31.5c1.2-2.4 3.6-2.4 4.8 0M34.2 31.5c1.2-2.4 3.6-2.4 4.8 0',
+  party:  'M25 31.5c1.2-2.4 3.6-2.4 4.8 0M34.2 31.5c1.2-2.4 3.6-2.4 4.8 0',
+  sleepy: 'M25.5 30.5c1 1.2 3 1.2 4 0M34.5 30.5c1 1.2 3 1.2 4 0',
+};
+
+interface CoachAvatarProps {
+  size?: number;
+  className?: string;
+  mood?: NinaMood;
+  /** Index of the plant's stage, 0–4. */
+  stage?: number;
+}
 
 /** Avatar ilustrado da Nina (SVG, funciona em qualquer tamanho). */
-export default function CoachAvatar({ size = 32, className }: { size?: number; className?: string }) {
+export default function CoachAvatar({ size = 32, className, mood = 'happy', stage = 0 }: CoachAvatarProps) {
   const bg = useId();
   return (
     <svg
@@ -28,8 +67,7 @@ export default function CoachAvatar({ size = 32, className }: { size?: number; c
       <rect x="28" y="38" width="8" height="10" rx="3" fill="#e8a87c" />
       {/* Coque + folha */}
       <circle cx="32" cy="11.5" r="6.5" fill="#3f2a1e" />
-      <path d="M36 7.5c3.5-4 8-4.2 10-3.6-.6 3.6-4 7-9.5 6.4z" fill="#86efac" />
-      <path d="M37 9.6c2.6-1.6 4.8-2.8 7.4-4.2" fill="none" stroke="#15803d" strokeWidth="0.9" strokeLinecap="round" />
+      <Plant stage={stage} />
       {/* Cabelo atrás */}
       <path d="M17 30c0-10 6.5-16 15-16s15 6 15 16v6c0 2-1.5 3-3 3H20c-1.5 0-3-1-3-3z" fill="#3f2a1e" />
       {/* Rosto */}
@@ -37,12 +75,16 @@ export default function CoachAvatar({ size = 32, className }: { size?: number; c
       {/* Franja */}
       <path d="M20.5 27c1-7.5 6-11 11.5-11 6 0 10.5 3.5 11.5 10-5-.3-9.5-2.4-12-5.6-2.3 3.4-6 5.8-11 6.6z" fill="#3f2a1e" />
       {/* Olhos sorrindo */}
-      <path d="M25.5 31c1-1.4 3-1.4 4 0M34.5 31c1-1.4 3-1.4 4 0" fill="none" stroke="#3f2a1e" strokeWidth="1.6" strokeLinecap="round" />
+      <path d={EYES[mood]} fill="none" stroke="#3f2a1e" strokeWidth="1.6" strokeLinecap="round" />
       {/* Bochechas */}
       <circle cx="25" cy="35" r="2.2" fill="#f87171" opacity="0.35" />
       <circle cx="39" cy="35" r="2.2" fill="#f87171" opacity="0.35" />
       {/* Sorriso */}
-      <path d="M28.5 36.5c2 2.2 5 2.2 7 0" fill="none" stroke="#9a3412" strokeWidth="1.6" strokeLinecap="round" />
+      {mood === 'party' || mood === 'proud' ? (
+        <path d="M27.5 35.5h9c-.4 3.2-2.2 4.8-4.5 4.8s-4.1-1.6-4.5-4.8z" fill="#9a3412" />
+      ) : (
+        <path d="M28.5 36.5c2 2.2 5 2.2 7 0" fill="none" stroke="#9a3412" strokeWidth="1.6" strokeLinecap="round" />
+      )}
     </svg>
   );
 }

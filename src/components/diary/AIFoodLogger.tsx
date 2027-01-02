@@ -3,14 +3,20 @@
 import { useState, useRef, useEffect, useMemo } from 'react';
 import Modal from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
-import { cn, suggestMealType } from '@/lib/utils';
+import { cn, suggestMealType, todayISO } from '@/lib/utils';
 import { Camera, ImagePlus, X, Sparkles, CheckCircle2, RotateCcw, Pencil, Check, AlertTriangle, Droplets, Mic, Square } from 'lucide-react';
 import { detectBeverage } from '@/lib/beverages';
 import MealTypeSelector from '@/components/diary/MealTypeSelector';
 import NinaAnalyzing from '@/components/chat/NinaAnalyzing';
+import RepeatMeals from '@/components/diary/RepeatMeals';
+import MealDonePanel from '@/components/diary/MealDonePanel';
+import BarcodeInput from '@/components/diary/BarcodeInput';
+import { UNKNOWN_QUALITY, type FoodQuality } from '@/lib/food-quality';
+import type { FoodQuestion } from '@/lib/food-analysis';
+import { mealTypeOf } from '@/lib/recent-meals';
 import type { FoodLog, MealType } from '@/types';
 
-interface FoodItem {
+interface FoodItem extends Partial<FoodQuality> {
   name: string;
   quantity: string;
   calories: number;
@@ -29,6 +35,8 @@ interface AnalysisResult {
   totalFat: number;
   confidence?: 'low' | 'medium' | 'high';
   portionAssumption?: 'small' | 'medium' | 'large';
+  /** Oil, sauce or portion doubts worth asking about. */
+  questions?: FoodQuestion[];
 }
 
 interface AIFoodLoggerProps {
@@ -38,7 +46,15 @@ interface AIFoodLoggerProps {
   defaultMeal?: MealType | null;
   date?: string;
   onAdded: (log: FoodLog) => void;
+  /** Undo right after saving. */
+  onRemoved?: (ids: string[]) => void;
+  /** The day's entries, so the feedback covers the whole meal. */
+  dayLogs?: FoodLog[];
+  proteinTarget?: number | null;
 }
+
+type Tab = 'text' | 'image' | 'barcode' | 'manual' | 'voice';
+const NO_LOGS: FoodLog[] = [];
 
 const MAX_IMAGE_MB = 15;
 const MAX_IMAGE_DIM = 1280;
@@ -88,9 +104,10 @@ async function fileToJpegDataUrl(file: Blob): Promise<string> {
 }
 const ANALYZE_TIMEOUT_MS = 45_000;
 
-const TAB_LABELS: Record<'text' | 'image' | 'manual' | 'voice', string> = {
+const TAB_LABELS: Record<Tab, string> = {
   text: 'Texto',
-  image: 'Imagem',
+  image: 'Foto',
+  barcode: 'Código',
   manual: 'Manual',
   voice: 'Voz',
 };
@@ -150,8 +167,14 @@ function AIFoodLoggerModal({
   defaultMeal,
   date,
   onAdded,
+  onRemoved,
+  dayLogs = NO_LOGS,
+  proteinTarget,
 }: AIFoodLoggerProps) {
-  const [tab, setTab] = useState<'text' | 'image' | 'manual' | 'voice'>('text');
+  const [tab, setTab] = useState<Tab>('text');
+  const [savedLogs, setSavedLogs] = useState<FoodLog[]>([]);
+  const [done, setDone] = useState(false);
+  const [answers, setAnswers] = useState<Record<string, string>>({});
   const [mealType, setMealType] = useState<MealType | null>(defaultMeal ?? null);
   const [mealError, setMealError] = useState(false);
   const [textInput, setTextInput] = useState('');
@@ -276,7 +299,7 @@ function AIFoodLoggerModal({
       const res = await fetch('/api/food/analyze', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ type: 'text', description }),
+        body: JSON.stringify({ type: 'text', description, single: true }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data?.error ?? 'Erro');
@@ -291,6 +314,9 @@ function AIFoodLoggerModal({
               carbs: +(data.totalCarbs ?? prev.carbs).toFixed(1),
               fat: +(data.totalFat ?? prev.fat).toFixed(1),
               hydration_ml: typeof aiHydration === 'number' ? aiHydration : localHydration,
+              fiber: data.foods?.[0]?.fiber ?? null,
+              food_group: data.foods?.[0]?.food_group ?? null,
+              ultra_processed: data.foods?.[0]?.ultra_processed ?? null,
             }
           : null
       );
@@ -303,7 +329,7 @@ function AIFoodLoggerModal({
   }
 
   function handleClose() {
-    if (result !== null || editingIndex !== null) {
+    if (!done && (result !== null || editingIndex !== null)) {
       setConfirmClose(true);
     } else {
       onClose();
@@ -361,7 +387,7 @@ function AIFoodLoggerModal({
     setResult(null);
   }
 
-  function switchTab(t: 'text' | 'image' | 'manual' | 'voice') {
+  function switchTab(t: Tab) {
     if (recording) recognitionRef.current?.stop();
     setTab(t);
     setResult(null);
@@ -402,6 +428,7 @@ function AIFoodLoggerModal({
       carbs: Number(manualCarbs) || 0,
       fat: Number(manualFat) || 0,
       hydration_ml: 0,
+      ...UNKNOWN_QUALITY,
     };
     setError(null);
     setResult({
@@ -413,21 +440,30 @@ function AIFoodLoggerModal({
     });
   }
 
-  async function analyze() {
+  /** With the answers to the clarifying questions, analyses the meal again. */
+  async function refine() {
+    const previous = result;
+    const extra = Object.entries(answers).map(([q, a]) => `${q} ${a}`).join('; ');
+    setResult(null);
+    if (!(await analyze(extra))) setResult(previous);
+  }
+
+  async function analyze(extra = ''): Promise<boolean> {
+    const withExtra = (text: string) => [text.trim(), extra].filter(Boolean).join('. ');
     setAnalyzing(true);
     setError(null);
     try {
       let body: Record<string, unknown>;
       if (tab === 'text' || tab === 'voice') {
-        if (!textInput.trim()) return;
-        body = { type: 'text', description: textInput.trim() };
+        if (!textInput.trim()) return false;
+        body = { type: 'text', description: withExtra(textInput) };
       } else {
-        if (!imagePreview || !imageFile) return;
+        if (!imagePreview || !imageFile) return false;
         body = {
           type: 'image',
           imageBase64: imagePreview.split(',')[1],
           mimeType: 'image/jpeg',
-          ...(imageNote.trim() ? { description: imageNote.trim() } : {}),
+          ...(withExtra(imageNote) ? { description: withExtra(imageNote) } : {}),
         };
       }
       const controller = new AbortController();
@@ -446,7 +482,10 @@ function AIFoodLoggerModal({
       const json = await res.json().catch(() => null);
       if (!res.ok) throw new Error(json?.error ?? `Erro ao analisar (HTTP ${res.status}).`);
       if (!json) throw new Error('Resposta inválida do servidor. Tente novamente.');
-      setResult(json as AnalysisResult);
+      // One round of questions is enough; the rest is fixed by editing.
+      setResult(extra ? { ...(json as AnalysisResult), questions: [] } : (json as AnalysisResult));
+      setAnswers({});
+      return true;
     } catch (e) {
       if (e instanceof DOMException && e.name === 'AbortError') {
         setError('A análise demorou demais e foi cancelada. Tente uma foto menor ou verifique sua conexão.');
@@ -455,6 +494,7 @@ function AIFoodLoggerModal({
       } else {
         setError(e instanceof Error ? e.message : 'Não foi possível analisar. Tente novamente.');
       }
+      return false;
     } finally {
       setAnalyzing(false);
     }
@@ -475,6 +515,9 @@ function AIFoodLoggerModal({
         hydration_ml: food.hydration_ml ?? 0,
         hydration_source: (food.hydration_ml ?? 0) > 0 ? 'meal' : null,
         hydration_confidence: food.hydration_confidence ?? null,
+        fiber: food.fiber ?? null,
+        food_group: food.food_group ?? null,
+        ultra_processed: food.ultra_processed ?? null,
       }),
     });
     const data = await res.json().catch(() => null);
@@ -504,19 +547,22 @@ function AIFoodLoggerModal({
     );
 
     const newSaved = new Set(savedIndices);
+    const justSaved: FoodLog[] = [];
     let failCount = 0;
     for (const outcome of outcomes) {
       if (outcome.status === 'fulfilled') {
         newSaved.add(outcome.value.index);
+        justSaved.push(outcome.value.log);
         onAdded(outcome.value.log);
       } else {
         failCount++;
       }
     }
     setSavedIndices(newSaved);
+    setSavedLogs((prev) => [...prev, ...justSaved]);
 
     if (failCount === 0) {
-      onClose();
+      setDone(true);
     } else {
       const savedNow = outcomes.length - failCount;
       setError(
@@ -536,8 +582,21 @@ function AIFoodLoggerModal({
       : false;
 
   return (
-    <Modal open={open} onClose={handleClose} title="Registrar refeição com IA">
-      {confirmClose ? (
+    <Modal open={open} onClose={handleClose} title={done ? 'Refeição registrada' : 'Registrar refeição'}>
+      {done && mealType ? (
+        <MealDonePanel
+          mealType={mealType}
+          date={date ?? todayISO()}
+          logs={savedLogs}
+          mealLogs={[
+            ...dayLogs.filter((l) => l.calories >= 0 && mealTypeOf(l.meal_type) === mealType && !savedLogs.some((s) => s.id === l.id)),
+            ...savedLogs,
+          ]}
+          proteinTarget={proteinTarget}
+          onUndone={(ids) => onRemoved?.(ids)}
+          onClose={onClose}
+        />
+      ) : confirmClose ? (
         <div className="flex flex-col items-center gap-5 py-3">
           <div className="flex flex-col items-center gap-2 text-center">
             <div className="h-10 w-10 rounded-full bg-amber-50 dark:bg-amber-950/30 flex items-center justify-center">
@@ -581,10 +640,24 @@ function AIFoodLoggerModal({
             error={mealError}
           />
 
+          {/* One-tap repeat */}
+          {!result && !analyzing && savedLogs.length === 0 && (
+            <RepeatMeals
+              mealType={mealType ?? suggestMealType(new Date().getHours())}
+              date={date ?? todayISO()}
+              onLogged={(logs) => {
+                setMealType(mealType ?? suggestMealType(new Date().getHours()));
+                logs.forEach(onAdded);
+                setSavedLogs(logs);
+                setDone(true);
+              }}
+            />
+          )}
+
           {/* Mode tabs */}
           {!result && !analyzing && (
             <div className="flex bg-zinc-100 dark:bg-zinc-800/60 rounded-xl p-1 gap-1">
-              {(['text', 'image', 'manual', 'voice'] as const).map((t) => (
+              {(['text', 'image', 'barcode', 'manual', 'voice'] as const).map((t) => (
                 <button
                   key={t}
                   type="button"
@@ -649,11 +722,24 @@ function AIFoodLoggerModal({
                   'transition-all'
                 )}
               />
-              <Button onClick={analyze} loading={analyzing} disabled={!canAnalyze} className="w-full gap-2">
+              <Button onClick={() => analyze()} loading={analyzing} disabled={!canAnalyze} className="w-full gap-2">
                 <Sparkles size={14} />
                 Analisar com IA
               </Button>
             </div>
+          )}
+
+          {/* Barcode input */}
+          {!result && tab === 'barcode' && (
+            <BarcodeInput
+              onFood={(food) => setResult({
+                foods: [food],
+                totalCalories: food.calories,
+                totalProtein: food.protein,
+                totalCarbs: food.carbs,
+                totalFat: food.fat,
+              })}
+            />
           )}
 
           {/* Manual input */}
@@ -839,7 +925,7 @@ function AIFoodLoggerModal({
                 />
               </label>
 
-              <Button onClick={analyze} loading={analyzing} disabled={!canAnalyze} className="w-full gap-2">
+              <Button onClick={() => analyze()} loading={analyzing} disabled={!canAnalyze} className="w-full gap-2">
                 <Sparkles size={14} />
                 Analisar imagem
               </Button>
@@ -1070,6 +1156,41 @@ function AIFoodLoggerModal({
                 ))}
               </div>
 
+              {/* Clarifying questions */}
+              {!!result.questions?.length && savedIndices.size === 0 && (
+                <div className="rounded-xl border border-amber-200 dark:border-amber-800/50 bg-amber-50/60 dark:bg-amber-950/20 p-3.5 flex flex-col gap-3">
+                  <p className="text-[12px] text-zinc-600 dark:text-zinc-300">Responda para acertar melhor as calorias, se quiser:</p>
+                  {result.questions.map((q) => (
+                    <fieldset key={q.question}>
+                      <legend className="text-[13px] font-semibold text-zinc-800 dark:text-zinc-100 mb-1.5">{q.question}</legend>
+                      <div className="flex flex-wrap gap-1.5">
+                        {q.options.map((o) => (
+                          <button
+                            key={o}
+                            type="button"
+                            aria-pressed={answers[q.question] === o}
+                            onClick={() => setAnswers((prev) => ({ ...prev, [q.question]: o }))}
+                            className={cn(
+                              'h-9 px-3 rounded-xl border text-[12px] font-medium transition-colors',
+                              answers[q.question] === o
+                                ? 'bg-emerald-600 border-emerald-600 text-white'
+                                : 'bg-white dark:bg-zinc-800 border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-200'
+                            )}
+                          >
+                            {o}
+                          </button>
+                        ))}
+                      </div>
+                    </fieldset>
+                  ))}
+                  {Object.keys(answers).length > 0 && (
+                    <Button variant="secondary" onClick={refine} className="w-full gap-2">
+                      <Sparkles size={13} /> Recalcular
+                    </Button>
+                  )}
+                </div>
+              )}
+
               {/* Totals card */}
               <div className="bg-gradient-to-br from-emerald-50 to-teal-50 dark:from-emerald-950/40 dark:to-teal-950/30 rounded-xl px-4 py-3.5 border border-emerald-100 dark:border-emerald-900/40">
                 <div className="flex items-center justify-between mb-2.5">
@@ -1107,7 +1228,7 @@ function AIFoodLoggerModal({
               </div>
 
               <p className="text-[11px] text-zinc-400 dark:text-zinc-500 text-center -mt-1">
-                Estimativa aproximada baseada na descrição enviada
+                {tab === 'image' || tab === 'text' || tab === 'voice' ? 'Estimativa da IA: ajuste o que não bater com o seu prato' : 'Confira os valores antes de salvar'}
               </p>
 
               {mealError && (

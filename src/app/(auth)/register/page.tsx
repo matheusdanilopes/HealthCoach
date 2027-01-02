@@ -29,6 +29,8 @@ export default function RegisterPage() {
   const [birthDate, setBirthDate] = useState('');
   const [sex, setSex] = useState<'male' | 'female'>('male');
   const [weight, setWeight] = useState('');
+  const [targetWeight, setTargetWeight] = useState('');
+  const [motivation, setMotivation] = useState('');
   const [height, setHeight] = useState('');
   const [activityLevel, setActivityLevel] = useState<'sedentary' | 'moderate' | 'active'>('sedentary');
 
@@ -46,7 +48,7 @@ export default function RegisterPage() {
     const res = await fetch('/api/register', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password, fullName, birthDate, sex, weight, height, activityLevel }),
+      body: JSON.stringify({ email, password, fullName, birthDate, sex, weight, height, activityLevel, targetWeight, motivation }),
     });
     if (!res.ok) {
       const data = await res.json();
@@ -224,6 +226,24 @@ export default function RegisterPage() {
                     max="250"
                   />
                 </div>
+
+                <Input
+                  label="Peso que você quer alcançar (opcional)"
+                  type="number"
+                  step="0.1"
+                  placeholder="Ex.: 65"
+                  value={targetWeight}
+                  onChange={(e) => setTargetWeight(e.target.value)}
+                  min="30"
+                  max="300"
+                />
+                <Input
+                  label="Por que isso importa? (opcional)"
+                  placeholder="Ex.: brincar com meus filhos sem cansar"
+                  value={motivation}
+                  onChange={(e) => setMotivation(e.target.value)}
+                  maxLength={160}
+                />
 
                 <div className="flex flex-col gap-3">
                   <label className="text-[11px] font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-widest">

@@ -731,3 +731,15 @@ html.no-splash #hc-splash {
     animation: none !important;
   }
 }
+
+/* ─── Nina companheira (dashboard) ─── */
+@keyframes nina-cheer {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  25%      { transform: translateY(-9px) rotate(-5deg); }
+  55%      { transform: translateY(0) rotate(4deg); }
+  75%      { transform: translateY(-4px) rotate(0deg); }
+}
+.nina-cheer { animation: nina-cheer 0.8s ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  .nina-cheer { animation: none !important; }
+}

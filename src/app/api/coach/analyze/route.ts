@@ -3,6 +3,7 @@ import { COACH_NAME } from '@/lib/coach-persona';
 import { auth } from '@/auth';
 import { aiErrorResponse, AIParseError, generateJSON } from '@/lib/ai';
 import { buildCoachSnapshot, snapshotToPrompt, type CoachGoal } from '@/lib/coach-data';
+import { getHabitPatterns } from '@/lib/checkins-data';
 import type { CoachAnalysis, CoachImpact } from '@/types';
 
 export const maxDuration = 120;
@@ -106,7 +107,10 @@ export async function POST(req: Request) {
     const goal = GOALS.includes(body?.goal) ? (body.goal as CoachGoal) : null;
     if (!goal) return NextResponse.json({ error: 'Selecione um objetivo.' }, { status: 400 });
 
-    const snapshot = await buildCoachSnapshot(session.user.id);
+    const [snapshot, patterns] = await Promise.all([
+      buildCoachSnapshot(session.user.id),
+      getHabitPatterns(session.user.id).catch(() => []),
+    ]);
     if (snapshot.nutrition.daysLogged === 0 && snapshot.training.sessions === 0 && snapshot.body.weightEntries === 0) {
       return NextResponse.json(
         { error: 'Ainda não há dados suficientes. Registre refeições, treinos ou pesagens por alguns dias e tente novamente.' },
@@ -119,7 +123,11 @@ export async function POST(req: Request) {
       data = await generateJSON({
         label: 'coach-analyze',
         system: SYSTEM,
-        parts: [{ text: snapshotToPrompt(snapshot, goal) }],
+        parts: [{
+          text: snapshotToPrompt(snapshot, goal) + (patterns.length
+            ? `\n\nPADRÕES DE FOME, EMOÇÃO E HORÁRIO (coincidências, não causas):\n${patterns.map((p) => `- ${p.title}. ${p.text}`).join('\n')}`
+            : ''),
+        }],
         maxOutputTokens: 6000,
         temperature: 0.5,
         timeoutMs: 60_000,

@@ -40,9 +40,7 @@ export default async function DashboardPage({
       ORDER BY created_at
     `,
     sql`
-      SELECT id, user_id, food_name, meal_type, calories, protein, carbs, fat,
-             hydration_ml, hydration_source, hydration_confidence, exercise_source, created_at
-      FROM food_logs
+      SELECT * FROM food_logs
       WHERE user_id = ${userId} AND log_date = ${today}
       ORDER BY created_at
     `,

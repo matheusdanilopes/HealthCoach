@@ -4,7 +4,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
-  LayoutDashboard, Scale, Ruler, BookOpen, TrendingUp, ChefHat, Brain, Dumbbell, Trophy, Medal,
+  LayoutDashboard, Scale, Ruler, BookOpen, TrendingUp, ChefHat, Brain, GraduationCap, Dumbbell, Trophy, Medal,
   UtensilsCrossed, Activity, ChartNoAxesCombined, type LucideIcon,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -62,6 +62,7 @@ const MENUS: Record<MenuKey, MenuDef> = {
       { href: '/history',    icon: TrendingUp, label: 'Evolução',          desc: 'Gráficos e tendências' },
       { href: '/conquistas', icon: Trophy,     label: 'Conquistas',        desc: 'Nível, sequência e medalhas' },
       { href: '/ranking',    icon: Medal,      label: 'Ranking',           desc: 'Sua posição por XP' },
+      { href: '/aprender',   icon: GraduationCap, label: 'Aprender',       desc: 'Lições de 1 minuto' },
       { href: '/coach',      icon: Brain,      label: `Análise ${COACH_NAME}`, desc: 'Análise comportamental' },
     ],
   },

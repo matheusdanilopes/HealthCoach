@@ -44,6 +44,8 @@ import {
   normalizeProjectionDays,
 } from '@/lib/weight-projection';
 import type { Profile } from '@/types';
+import HealthSyncCard from '@/components/profile/HealthSyncCard';
+import { MAX_MOTIVATION_CHARS } from '@/lib/goal-weight';
 import RankingOptInToggle from '@/components/rewards/RankingOptInToggle';
 
 const PROJECTION_PRESETS = [7, 14, 21, 30];
@@ -187,6 +189,12 @@ export default function ProfileClient({ profile, userId, email }: ProfileClientP
   const [creditMeasured, setCreditMeasured] = useState(() => exerciseCreditSettings(profile).measuredPct);
 
   // UI states
+  // Goal weight and reason (only once db/migrations/006 added the columns).
+  const hasGoal = !!profile && 'target_weight' in profile;
+  const [targetWeight, setTargetWeight] = useState(String(profile?.target_weight ?? ''));
+  const [motivation, setMotivation] = useState(profile?.motivation ?? '');
+  const [saveError, setSaveError] = useState<string | null>(null);
+
   const [loading, setLoading] = useState(false);
   const [saved, setSaved] = useState(false);
   const [installPrompt, setInstallPrompt] = useState<{
@@ -258,7 +266,8 @@ export default function ProfileClient({ profile, userId, email }: ProfileClientP
   async function handleSave(e: FormEvent) {
     e.preventDefault();
     setLoading(true);
-    await fetch('/api/profile', {
+    setSaveError(null);
+    const res = await fetch('/api/profile', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -276,9 +285,15 @@ export default function ProfileClient({ profile, userId, email }: ProfileClientP
         projectionDays: normalizeProjectionDays(projectionDays),
         exerciseCreditEstimated: creditEstimated,
         exerciseCreditMeasured: creditMeasured,
+        ...(hasGoal ? { targetWeight, motivation } : {}),
       }),
-    });
+    }).catch(() => null);
     setLoading(false);
+    if (!res?.ok) {
+      const data = await res?.json().catch(() => null);
+      setSaveError(data?.error ?? 'Não foi possível salvar. Tente novamente.');
+      return;
+    }
     setSaved(true);
     setTimeout(() => setSaved(false), 2500);
     router.refresh();
@@ -583,6 +598,34 @@ export default function ProfileClient({ profile, userId, email }: ProfileClientP
           </div>
         </SectionCard>
 
+        {/* Meta de peso */}
+        {hasGoal && (
+          <div id="meta" className="scroll-mt-20">
+            <SectionCard title="Meta de peso">
+              <div className="flex flex-col gap-4">
+                <Input
+                  label="Peso que você quer alcançar (kg)"
+                  type="number"
+                  step="0.1"
+                  placeholder="Opcional"
+                  value={targetWeight}
+                  onChange={(e) => setTargetWeight(e.target.value)}
+                />
+                <Input
+                  label="Seu motivo"
+                  placeholder="Ex.: brincar com meus filhos sem cansar"
+                  value={motivation}
+                  onChange={(e) => setMotivation(e.target.value)}
+                  maxLength={MAX_MOTIVATION_CHARS}
+                />
+                <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                  Aparece só para você, no início, com a data estimada. A Nina também usa para te apoiar. Não muda a sua meta de calorias.
+                </p>
+              </div>
+            </SectionCard>
+          </div>
+        )}
+
         {/* Projeção de peso */}
         <SectionCard title="Projeção de peso">
           <div className="flex flex-col gap-2.5">
@@ -644,6 +687,7 @@ export default function ProfileClient({ profile, userId, email }: ProfileClientP
           {saved ? <Check size={14} /> : <Save size={14} />}
           {saved ? 'Salvo com sucesso!' : 'Salvar alterações'}
         </Button>
+        {saveError && <p role="alert" className="text-[13px] text-center text-red-600 dark:text-red-400">{saveError}</p>}
       </form>
 
       {/* Ranking (only once db/migrations/005 added the column) */}
@@ -706,6 +750,8 @@ export default function ProfileClient({ profile, userId, email }: ProfileClientP
           </Link>
         </div>
       </div>
+
+      <HealthSyncCard />
 
       {/* Conta */}
       <div className="bg-white dark:bg-zinc-900/80 border border-zinc-200/60 dark:border-zinc-800/60 rounded-2xl overflow-hidden shadow-[0_2px_8px_0_rgb(0,0,0,0.06)] dark:shadow-none">

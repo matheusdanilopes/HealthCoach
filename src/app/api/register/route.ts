@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
-import { insertInto, sql } from '@/lib/db';
+import { insertInto, sql, updateWhere } from '@/lib/db';
+import { parseMotivation, parseTargetWeight, targetWeightError } from '@/lib/goal-weight';
 import bcrypt from 'bcryptjs';
 import {
   calculateAge,
@@ -14,7 +15,7 @@ const VALID_SEX = ['male', 'female'];
 
 export async function POST(req: Request) {
   try {
-    const { email, password, fullName, birthDate, sex, weight, height, activityLevel } =
+    const { email, password, fullName, birthDate, sex, weight, height, activityLevel, targetWeight, motivation } =
       await req.json();
 
     if (!email || !password || !fullName || !birthDate || !sex || !weight || !height || !activityLevel) {
@@ -37,6 +38,10 @@ export async function POST(req: Request) {
     if (isNaN(w) || w <= 0 || isNaN(h) || h <= 0 || isNaN(age) || age <= 0 || age > 130) {
       return NextResponse.json({ error: 'Dados de perfil inválidos.' }, { status: 400 });
     }
+
+    const goalWeight = parseTargetWeight(targetWeight);
+    const goalError = targetWeightError(goalWeight, h);
+    if (goalError) return NextResponse.json({ error: goalError }, { status: 400 });
 
     const [existing] = await sql`SELECT id FROM users WHERE email = ${email}`;
 
@@ -67,6 +72,17 @@ export async function POST(req: Request) {
 
     if (!newUser?.id) {
       return NextResponse.json({ error: 'Erro interno.' }, { status: 500 });
+    }
+
+    // Separate so that creating the account never depends on these columns
+    // (db/migrations/006).
+    const reason = parseMotivation(motivation);
+    if (goalWeight != null || reason) {
+      try {
+        await updateWhere('users', { target_weight: goalWeight, motivation: reason }, { id: newUser.id });
+      } catch (goalErr) {
+        console.error('goal update failed (non-fatal):', goalErr instanceof Error ? goalErr.message : goalErr);
+      }
     }
 
     try {

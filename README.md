@@ -40,7 +40,7 @@ Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/bui
 O app usa Postgres no [Neon](https://neon.tech) via `@neondatabase/serverless` (`src/lib/db.ts`), configurado pela variável `DATABASE_URL`.
 
 - Schema completo: `db/schema.sql` (equivale às migrations 001–018 de `supabase/migrations`, que ficam só como histórico).
-- Alterações em bancos já existentes: `db/migrations/` (rodar em ordem, depois do deploy do código correspondente).
+- Alterações em bancos já existentes: `db/migrations/` (rodar em ordem; cada arquivo diz se roda antes ou depois do deploy).
 - Peso: todo registro (dashboard e Pesagem) vai para `body_metrics`, um por dia.
 - Análise de dados: a view `daily_summary` dá uma linha por usuário e dia (kcal, macros, gasto em treino, água manual + refeições, treinos, peso e composição). As colunas têm `COMMENT ON` com as convenções, como a de que `food_logs.calories` negativo é treino.
 - O Supabase continua sendo usado apenas como agendador (`pg_cron` + `pg_net` chamando as rotas do app, ver abaixo); ele não guarda mais dados do app.
@@ -75,6 +75,27 @@ O dashboard reforça a constância em vez de só registrar números. Tudo é cal
 - **Botão da Nina** (barra inferior): abre um menu radial com **Conversar** (chat), **Refeição** e **Treino**. Refeição e treino abrem o registro no Início (`/dashboard?add=meal|workout` vindo de outra tela, ou o evento `hc:quick-add` quando já está nele), para missões e XP atualizarem na hora.
 - **Próximo passo** (`src/lib/daily-guide.ts`): dica por regras conforme o horário e o que falta, com ação de um toque (registrar refeição, +água, treino). A **Dica da Nina** (`POST /api/coach/tip`) é gerada pela IA a partir dos registros do dia, uma vez por período (manhã, tarde, noite) e guardada no aparelho; o usuário pode pedir outra até 3 vezes por período.
 
+## Hábitos e reeducação alimentar
+
+Requer `db/migrations/006_habits.sql` (rodar **antes** do deploy; sem ela o registro continua funcionando e as novidades ficam ocultas ou indisponíveis).
+
+- **Estimativa de calorias** (`src/lib/food-analysis.ts`, usada pelo app e pelo Telegram): valor mais provável, com a gordura de preparo. Com confiança média ou baixa, a IA faz até 2 perguntas (óleo, molho, porção) com respostas de um toque.
+- **Repetir em um toque**: igual a ontem, favoritas (`favorite_meals`) e as mais repetidas dos últimos 30 dias (`/api/food/repeat`), com Desfazer.
+- **Feedback da refeição** (`src/lib/food-quality.ts`): por regras, a partir de proteína, fibras, grupo e ultraprocessados. Só comenta o que é conhecido (`NULL` = desconhecido) e nunca classifica comida como boa ou ruim.
+- **Meta de peso e motivo** (`src/lib/goal-weight.ts`): opcionais, com data estimada pelo ritmo atual ou, sem ele, pela meta de calorias. Não aceita meta com IMC abaixo de 18,5.
+- **Nina companheira** (`src/lib/nina-companion.ts`): humor conforme o dia e planta que cresce com o nível. Por decisão de produto, ela nunca fica triste ou com fome.
+- **Fome, saciedade e humor** (`meal_checkins`, `src/lib/checkins.ts`): opcional depois de registrar. Os padrões aparecem em Análise Nina e no contexto do chat, como coincidências e só com dados suficientes.
+- **Código de barras**: câmera (`@zxing/browser`) ou números digitados, com dados do [Open Food Facts](https://world.openfoodfacts.org).
+- **Lições de 1 minuto** (`/aprender`, `src/lib/lessons.ts`): as lidas ficam no `localStorage`.
+- **Foto no Telegram**: o bot analisa, mostra o resultado e só registra depois da confirmação.
+- **Apple Saúde**: um app web não lê o Saúde direto, então um atalho do iPhone envia os dados. A chave é criada no Perfil (só o hash fica em `health_sync_tokens`):
+
+  ```
+  POST /api/health-sync
+  Authorization: Bearer hcs_...
+  {"steps": "8432", "weight": "77,4", "date": "2027-01-02"}   // date é opcional
+  ```
+
 ## Testes
 
 `npm test` roda os testes (sem rede: Gemini simulado) e `npm run typecheck` o TypeScript. O workflow **Qualidade** roda typecheck, lint e testes em todo push/PR.
@@ -93,7 +114,7 @@ As notificações são enviadas por um bot do Telegram, com agendamento de hora 
 | 18h, após 2+ dias sem treino | Lembrete de treino |
 | 1h antes do silencioso (padrão 21h) | Fechamento do dia com metas batidas |
 
-Comandos do bot: `/resumo`, `/agua 300`, `/ajuda`, `/desconectar`.
+Foto do prato (com legenda opcional): registra a refeição após confirmação. Comandos do bot: `/resumo`, `/agua 300`, `/ajuda`, `/desconectar`.
 
 **Chat limpo:** os comandos do usuário são apagados assim que processados. As mensagens do bot somem ao tocar num botão ou ao expirar: lembretes em 2h, respostas de comandos em 10 min, e resumos quando chega o próximo resumo. A limpeza roda a cada 10 min (`/api/telegram/cleanup`, migration 015).
 

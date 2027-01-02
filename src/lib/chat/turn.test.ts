@@ -87,6 +87,7 @@ test('log_food: grava, devolve a thoughtSignature e responde com ferramentas pro
   assert.deepEqual(inserted, [{
     user_id: 'u1', food_name: '2 ovos cozidos', meal_type: 'breakfast', calories: 148,
     protein: 12.6, carbs: 1, fat: 10, log_date: '2026-11-09',
+    fiber: null, food_group: null, ultra_processed: null,
   }]);
 
   const followUp = requests[1];
