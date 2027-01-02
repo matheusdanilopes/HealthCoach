@@ -29,9 +29,10 @@ interface DiaryClientProps {
   targetCalories: number;
   targetWater: number;
   creditSettings: ExerciseCreditSettings;
+  targetProtein: number | null;
 }
 
-export default function DiaryClient({ userId, serverDate, targetCalories, targetWater, creditSettings }: DiaryClientProps) {
+export default function DiaryClient({ userId, serverDate, targetCalories, targetWater, creditSettings, targetProtein }: DiaryClientProps) {
   const [logs, setLogs] = useState<FoodLog[]>([]);
   const [waterLogs, setWaterLogs] = useState<WaterLogEntry[]>([]);
   const [addFoodOpen, setAddFoodOpen] = useState(false);
@@ -115,6 +116,10 @@ export default function DiaryClient({ userId, serverDate, targetCalories, target
 
   const handleFoodAdded = useCallback((log: FoodLog) => {
     setLogs((prev) => [...prev, log]);
+  }, []);
+
+  const handleFoodsRemoved = useCallback((ids: string[]) => {
+    setLogs((prev) => prev.filter((l) => !ids.includes(l.id)));
   }, []);
 
   const handleDelete = useCallback((id: string) => {
@@ -508,6 +513,9 @@ export default function DiaryClient({ userId, serverDate, targetCalories, target
         defaultMeal={activeMeal}
         date={selectedDate}
         onAdded={handleFoodAdded}
+        onRemoved={handleFoodsRemoved}
+        dayLogs={logs}
+        proteinTarget={targetProtein}
       />
       <AddWorkoutModal
         open={addWorkoutOpen}

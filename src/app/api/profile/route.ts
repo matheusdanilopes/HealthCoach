@@ -13,6 +13,7 @@ import {
   normalizeCreditPct,
   DEFAULT_EXERCISE_CREDIT,
 } from '@/lib/calculations';
+import { parseMotivation, parseTargetWeight, targetWeightError } from '@/lib/goal-weight';
 import { normalizeProjectionDays } from '@/lib/weight-projection';
 
 export async function PUT(req: Request) {
@@ -33,6 +34,8 @@ export async function PUT(req: Request) {
     projectionDays,
     exerciseCreditEstimated,
     exerciseCreditMeasured,
+    targetWeight,
+    motivation,
   } = await req.json();
 
   const w = parseFloat(weight);
@@ -99,6 +102,18 @@ export async function PUT(req: Request) {
       normalizeCreditPct(exerciseCreditMeasured, DEFAULT_EXERCISE_CREDIT.measuredPct);
   }
 
+  // Same rules: omitted keeps it; skipped while db/migrations/006 hasn't run.
+  const goalUpdate: Record<string, unknown> = {};
+  if (prev && 'target_weight' in prev) {
+    if (targetWeight !== undefined) {
+      const goal = parseTargetWeight(targetWeight);
+      const goalError = targetWeightError(goal, h);
+      if (goalError) return NextResponse.json({ error: goalError }, { status: 400 });
+      goalUpdate.target_weight = goal;
+    }
+    if (motivation !== undefined) goalUpdate.motivation = parseMotivation(motivation);
+  }
+
   await updateWhere('users', {
       full_name: fullName,
       birth_date: birthDate,
@@ -113,6 +128,7 @@ export async function PUT(req: Request) {
       ...proteinUpdate,
       ...projectionUpdate,
       ...creditUpdate,
+      ...goalUpdate,
       updated_at: new Date().toISOString(),
   }, { id: session.user.id });
 

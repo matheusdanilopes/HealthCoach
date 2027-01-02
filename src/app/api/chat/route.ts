@@ -19,7 +19,7 @@
 
 import { NextResponse, after } from 'next/server';
 import { auth } from '@/auth';
-import { insertInto } from '@/lib/db';
+import { insertFoodLogs } from '@/lib/food-log';
 import { aiErrorInfo, getGemini } from '@/lib/ai';
 import { withGeminiRetry } from '@/lib/gemini-retry';
 import { callGroq } from '@/lib/groq';
@@ -77,7 +77,7 @@ const deps: TurnDeps = {
       })
     ),
   insertFoodLog: async (row) => {
-    const [data] = await insertInto('food_logs', { ...row }, { returning: '*' });
+    const [data] = await insertFoodLogs([{ ...row }]);
     return data ?? null;
   },
   groqReply,

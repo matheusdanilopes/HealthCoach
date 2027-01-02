@@ -11,6 +11,9 @@ import MealsOverview from '@/components/dashboard/MealsOverview';
 import WeekStrip from '@/components/dashboard/WeekStrip';
 import WaterTracker from '@/components/dashboard/WaterTracker';
 import WeightProjectionCard from '@/components/dashboard/WeightProjectionCard';
+import GoalWeightCard from '@/components/dashboard/GoalWeightCard';
+import LessonCard from '@/components/dashboard/LessonCard';
+import NinaCompanion from '@/components/dashboard/NinaCompanion';
 import RewardsBar from '@/components/rewards/RewardsBar';
 import DailyMissions from '@/components/rewards/DailyMissions';
 import NextStepCard from '@/components/rewards/NextStepCard';
@@ -160,6 +163,10 @@ export default function DashboardClient({
     setFoodLogs((prev) => [...prev, log]);
   }, []);
 
+  const handleFoodsRemoved = useCallback((ids: string[]) => {
+    setFoodLogs((prev) => prev.filter((l) => !ids.includes(l.id)));
+  }, []);
+
   const handleWaterAdded = useCallback((ml: number, createdAt: string) => {
     setWaterLogs((prev) => [...prev, { amount_ml: ml, created_at: createdAt }]);
   }, []);
@@ -280,6 +287,8 @@ export default function DashboardClient({
         )}
       </header>
 
+      {isToday && <NinaCompanion record={todayRecord} targets={targets} level={rewards.level.level} />}
+
       {rewardsBase && <RewardsBar summary={rewards} />}
 
       <div
@@ -314,8 +323,14 @@ export default function DashboardClient({
 
         {isToday && <DailyMissions summary={rewards} />}
 
+        {isToday && <LessonCard userId={userId} today={selectedDate} />}
+
         {isToday && rewardsBase && (
           <RankingCard userId={userId} optIn={rankingOptIn} entries={ranking} liveXp={rewards.level.xp} />
+        )}
+
+        {isToday && profile && (
+          <GoalWeightCard profile={profile} currentWeight={latestWeight} projection={weightProjection} today={selectedDate} />
         )}
 
         {isToday && (
@@ -342,6 +357,9 @@ export default function DashboardClient({
         defaultMeal={defaultMeal}
         date={selectedDate}
         onAdded={handleFoodAdded}
+        onRemoved={handleFoodsRemoved}
+        dayLogs={foodLogs}
+        proteinTarget={proteinTarget}
       />
       <AddWorkoutModal
         open={addWorkoutOpen}

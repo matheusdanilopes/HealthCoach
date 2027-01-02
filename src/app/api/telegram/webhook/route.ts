@@ -1,4 +1,4 @@
-import { NextResponse } from 'next/server';
+import { NextResponse, after } from 'next/server';
 import { COACH_NAME } from '@/lib/coach-persona';
 import { timingSafeEqual } from 'crypto';
 import { sql } from '@/lib/db';
@@ -14,17 +14,24 @@ import {
   waterButtons,
   type InlineKeyboard,
 } from '@/lib/telegram';
+import { isUuid } from '@/lib/chat/recovery';
+import { handleMealCallback, handleMealPhoto, type TgPhoto } from '@/lib/telegram-meals';
 import { cleanupExpiredMessages, deleteNow, sendTracked } from '@/lib/telegram-messages';
 
 type TgUser = { id: number; username?: string; first_name?: string };
 type TgChat = { id: number; type: string };
 type TgUpdate = {
   update_id: number;
-  message?: { message_id: number; chat: TgChat; from?: TgUser; text?: string };
+  message?: { message_id: number; chat: TgChat; from?: TgUser; text?: string; photo?: TgPhoto[]; caption?: string };
   callback_query?: { id: string; from: TgUser; message?: { message_id: number; chat: TgChat }; data?: string };
 };
 
+// The photo analysis runs after the response and can take most of a minute.
+export const maxDuration = 90;
+
 const HELP = [
+  '📷 Mande a foto do prato (a legenda ajuda: "150g de frango, sem óleo") e eu registro a refeição.',
+  '',
   '<b>Comandos</b>',
   '/resumo — como está o seu dia (água, calorias, proteína, treino)',
   '/agua 300 — registra 300ml de água (sem número, mostra atalhos)',
@@ -180,7 +187,25 @@ async function handleCallback(cb: NonNullable<TgUpdate['callback_query']>) {
     if (cb.message) await deleteNow(chatId, cb.message.message_id);
     return;
   }
+  if (kind === 'm' && isUuid(logId)) {
+    await handleMealCallback({ id: cb.id, chatId, messageId: cb.message?.message_id }, userId, value, logId);
+    return;
+  }
   await answerCallbackQuery(cb.id);
+}
+
+async function handlePhoto(chat: TgChat, photos: TgPhoto[], caption?: string) {
+  const userId = await userIdForChat(chat.id);
+  if (!userId) {
+    await reply(chat.id, 'Este chat não está conectado. Abra o app em <b>Notificações → Conectar Telegram</b>.');
+    return;
+  }
+  try {
+    await handleMealPhoto(chat.id, userId, photos, caption);
+  } catch (err) {
+    console.error('[telegram] photo failed:', err instanceof Error ? err.message : err);
+    await reply(chat.id, '😕 Não consegui analisar a foto agora. Tente de novo em instantes.');
+  }
 }
 
 // POST /api/telegram/webhook — registered with Telegram by /api/telegram/setup.
@@ -198,6 +223,10 @@ export async function POST(req: Request) {
   try {
     if (update.callback_query) {
       await handleCallback(update.callback_query);
+    } else if (update.message?.photo?.length && update.message.chat.type === 'private') {
+      const { chat, photo, caption } = update.message;
+      // Answer first: the AI takes longer than Telegram waits before re-sending.
+      after(() => handlePhoto(chat, photo, caption));
     } else if (update.message?.text && update.message.chat.type === 'private') {
       const { chat, from, text, message_id } = update.message;
       await handleCommand(chat, from, text);

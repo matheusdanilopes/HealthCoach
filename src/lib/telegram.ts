@@ -97,6 +97,24 @@ export async function answerCallbackQuery(callbackQueryId: string, text?: string
   });
 }
 
+/** Downloads a file sent to the bot, as base64 (null on failure or above 8 MB). */
+export async function downloadFile(fileId: string): Promise<string | null> {
+  const info = await callTelegram<{ file_path?: string }>('getFile', { file_id: fileId });
+  if (!info.ok || !info.result.file_path) return null;
+  try {
+    const res = await fetch(`${API_BASE}/file/bot${process.env.TELEGRAM_BOT_TOKEN}/${info.result.file_path}`, {
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (!res.ok) return null;
+    const bytes = Buffer.from(await res.arrayBuffer());
+    return bytes.length <= 8 * 1024 * 1024 ? bytes.toString('base64') : null;
+  } catch {
+    // Not logged with the error: the URL carries the bot token.
+    console.error('[telegram] file download failed');
+    return null;
+  }
+}
+
 // 403 = user blocked the bot / deleted the chat; 400 "chat not found" = invalid chat.
 // Both mean the link is permanently unusable.
 export function isChatGone(result: TelegramResult): boolean {

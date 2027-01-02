@@ -7,6 +7,7 @@ import MealTypeSelector from '@/components/diary/MealTypeSelector';
 import NinaAnalyzing from '@/components/chat/NinaAnalyzing';
 import { Sparkles, AlertTriangle, Droplets } from 'lucide-react';
 import { detectBeverage } from '@/lib/beverages';
+import type { FoodQuality } from '@/lib/food-quality';
 import type { FoodLog, MealType } from '@/types';
 
 interface EditFoodModalProps {
@@ -52,6 +53,7 @@ function EditFoodModalBody({ open, onClose, log, onUpdated }: EditFoodModalProps
   const [fat, setFat] = useState(log?.fat ?? 0);
   const [hydrationMl, setHydrationMl] = useState(log?.hydration_ml ?? 0);
   const [isBeverageField, setIsBeverageField] = useState(initialIsBeverage);
+  const [quality, setQuality] = useState<FoodQuality | null>(null);
   const [analyzing, setAnalyzing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -90,7 +92,7 @@ function EditFoodModalBody({ open, onClose, log, onUpdated }: EditFoodModalProps
       const res = await fetch('/api/food/analyze', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ type: 'text', description: foodName.trim() }),
+        body: JSON.stringify({ type: 'text', description: foodName.trim(), single: true }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data?.error ?? 'Erro desconhecido');
@@ -98,6 +100,11 @@ function EditFoodModalBody({ open, onClose, log, onUpdated }: EditFoodModalProps
       setProtein(+(data.totalProtein ?? 0).toFixed(1));
       setCarbs(+(data.totalCarbs ?? 0).toFixed(1));
       setFat(+(data.totalFat ?? 0).toFixed(1));
+      setQuality({
+        fiber: data.foods?.[0]?.fiber ?? null,
+        food_group: data.foods?.[0]?.food_group ?? null,
+        ultra_processed: data.foods?.[0]?.ultra_processed ?? null,
+      });
 
       // Update hydration from AI or local detection
       const aiHydration = data.foods?.[0]?.hydration_ml;
@@ -141,6 +148,8 @@ function EditFoodModalBody({ open, onClose, log, onUpdated }: EditFoodModalProps
           hydration_ml: Math.min(Math.max(0, Math.round(Number(hydrationMl) || 0)), 2000),
           hydration_source: hydrationMl > 0 ? (log.hydration_source ?? 'meal') : null,
           hydration_confidence: hydrationMl > 0 ? (log.hydration_confidence ?? 'medium') : null,
+          // Only after a new analysis; the API keeps the saved values otherwise.
+          ...(quality ?? {}),
         }),
       });
       const data = await res.json();

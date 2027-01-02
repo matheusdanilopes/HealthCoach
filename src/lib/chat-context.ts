@@ -1,6 +1,7 @@
 import { sql } from '@/lib/db';
 import { calorieBalance, defaultProteinTarget, exerciseBurnFromLogs, exerciseCreditSettings, waterTargetForDay } from '@/lib/calculations';
 import { brazilToday, brazilNDaysAgo, brazilHour, brazilMinute } from '@/lib/timezone';
+import { getHabitPatterns } from '@/lib/checkins-data';
 import { HISTORY_TOOL_NAME, pastConversationsContext, recentDaysContext, weekday } from '@/lib/chat/history';
 
 export type ChatIntent =
@@ -64,6 +65,7 @@ interface FoodLogRow {
   carbs: number | null;
   fat: number | null;
   hydration_ml: number | null;
+  fiber?: number | null;
   exercise_source?: string | null;
 }
 
@@ -115,13 +117,12 @@ export async function buildDynamicContext(userId: string, intent: ChatIntent, co
   const needsMeals     = intent === 'food_logging'       || intent === 'general_coaching';
 
   // Phase 1: always fetch profile, today, the last 7 days and the memory
-  const [[profileData], todayLogsData, todayWaterData, recentDays, memory] = await Promise.all([
+  const [[profileData], todayLogsData, todayWaterData, recentDays, memory, patterns] = await Promise.all([
     sql`
       SELECT * FROM users WHERE id = ${userId}
     `,
     sql`
-      SELECT food_name, meal_type, calories, protein, carbs, fat, hydration_ml, exercise_source
-      FROM food_logs WHERE user_id = ${userId} AND log_date = ${today}
+      SELECT * FROM food_logs WHERE user_id = ${userId} AND log_date = ${today}
     `,
     sql`SELECT amount_ml FROM water_logs WHERE user_id = ${userId} AND log_date = ${today}`,
     recentDaysContext(userId, today).catch((err) => {
@@ -129,6 +130,10 @@ export async function buildDynamicContext(userId: string, intent: ChatIntent, co
       return null;
     }),
     conversationId ? pastConversationsContext(userId, conversationId) : Promise.resolve(''),
+    getHabitPatterns(userId).catch((err) => {
+      console.error('[chat-context] patterns', err instanceof Error ? err.message : err);
+      return [];
+    }),
   ]);
 
   const targetCal   = profileData?.target_calories ?? 0;
@@ -154,6 +159,8 @@ export async function buildDynamicContext(userId: string, intent: ChatIntent, co
   const todayProt  = Math.round(todayFood.reduce((s, l) => s + (l.protein ?? 0), 0));
   const todayCarbs = Math.round(todayFood.reduce((s, l) => s + (l.carbs ?? 0), 0));
   const todayFat   = Math.round(todayFood.reduce((s, l) => s + (l.fat ?? 0), 0));
+  const fiberKnown = todayFood.some((l) => l.fiber != null);
+  const todayFiber = Math.round(todayFood.reduce((s, l) => s + (l.fiber ?? 0), 0));
   const manualWater = (todayWaterData as WaterLogRow[]).reduce((s, l) => s + l.amount_ml, 0);
   // Include zero-calorie beverages (diet sodas etc.) in hydration
   const foodWater   = allLogs.filter(l => l.calories >= 0).reduce((s, l) => s + (l.hydration_ml ?? 0), 0);
@@ -176,9 +183,9 @@ export async function buildDynamicContext(userId: string, intent: ChatIntent, co
   const hour = brazilHour();
   const period = hour < 5 ? 'madrugada' : hour < 12 ? 'manhã' : hour < 18 ? 'tarde' : 'noite';
   let ctx = `DATA DE HOJE: ${today} (${weekday(today)}) | AGORA: ${String(hour).padStart(2, '0')}:${String(brazilMinute()).padStart(2, '0')} (${period})
-PERFIL: ${firstName} | Peso: ${profileData?.current_weight ?? '?'}kg | Objetivo: ${goal}
+PERFIL: ${firstName} | Peso: ${profileData?.current_weight ?? '?'}kg | Objetivo: ${goal}${profileData?.target_weight ? ` | Meta de peso: ${Number(profileData.target_weight)}kg` : ''}${profileData?.motivation ? `\nMOTIVO PESSOAL (palavras do usuário; lembre dele com carinho só quando ajudar, sem repetir): "${profileData.motivation}"` : ''}
 META DIÁRIA: ${targetCal}kcal | Proteína: ${targetProt}g | Água: ${targetWater}ml
-HOJE: ${todayCal}kcal | ${todayProt}g prot | ${todayCarbs}g carbs | ${todayFat}g gord${workoutKcal > 0 ? ` | ${workoutKcal}kcal queimadas em treino (${workoutCredit}kcal, ${workoutCreditPct}%, voltam para a meta)` : ''}
+HOJE: ${todayCal}kcal | ${todayProt}g prot | ${todayCarbs}g carbs | ${todayFat}g gord${fiberKnown ? ` | ${todayFiber}g fibras` : ''}${workoutKcal > 0 ? ` | ${workoutKcal}kcal queimadas em treino (${workoutCredit}kcal, ${workoutCreditPct}%, voltam para a meta)` : ''}
 RESTANTE: ${remainCal}kcal | ${remainProt}g prot
 ÁGUA HOJE: ${todayWater}ml/${targetWater}ml (${waterPct}%)${targetWater > baseWater ? ` — meta inclui +${targetWater - baseWater}ml pelo treino` : ''}`;
 
@@ -202,6 +209,10 @@ RESTANTE: ${remainCal}kcal | ${remainProt}g prot
       .map(l => `  • ${MEAL_LABEL[l.meal_type ?? ''] ?? 'Refeição'}: ${l.food_name} — ${l.calories}kcal${l.protein ? ` ${Math.round(l.protein)}g prot` : ''}`)
       .join('\n');
     ctx += `\n\nREFEIÇÕES HOJE:\n${lines}`;
+  }
+
+  if (patterns.length > 0) {
+    ctx += `\n\nPADRÕES OBSERVADOS (coincidências nos registros, não causas; use com delicadeza e sem diagnosticar):\n${patterns.map((p) => `→ ${p.title}. ${p.text}`).join('\n')}`;
   }
 
   if (memory) {

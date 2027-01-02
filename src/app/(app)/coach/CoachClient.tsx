@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import Card from '@/components/ui/Card';
 import { cn } from '@/lib/utils';
+import type { HabitPattern } from '@/lib/checkins';
 import type { CoachGoal, CoachSnapshot } from '@/lib/coach-data';
 import type { CoachAnalysis, CoachImpact } from '@/types';
 
@@ -85,7 +86,11 @@ function ScoreRing({ score }: { score: number }) {
   );
 }
 
-export default function CoachClient({ userId, snapshot }: { userId: string; snapshot: CoachSnapshot }) {
+export default function CoachClient({ userId, snapshot, patterns }: {
+  userId: string;
+  snapshot: CoachSnapshot;
+  patterns: HabitPattern[];
+}) {
   const [goal, setGoal] = useState<CoachGoal>(snapshot.suggestedGoal);
   const [result, setResult] = useState<StoredAnalysis | null>(null);
   const [loading, setLoading] = useState(false);
@@ -163,6 +168,24 @@ export default function CoachClient({ userId, snapshot }: { userId: string; snap
           </p>
         </div>
       </header>
+
+      {/* ── Patterns found in the logs (no AI) ── */}
+      <Card className="p-4 flex flex-col gap-3">
+        <h2 className="text-[15px] font-bold text-zinc-900 dark:text-zinc-50 tracking-tight">Seus padrões</h2>
+        {patterns.length === 0 ? (
+          <p className="text-[13px] text-zinc-500 dark:text-zinc-400">
+            Ainda não apareceu nenhum padrão claro. Ao registrar uma refeição, conte como estava a sua fome e o seu humor: com alguns dias a {COACH_NAME} começa a ligar os pontos.
+          </p>
+        ) : patterns.map((p) => (
+          <div key={p.id} className="flex gap-3">
+            <span className="text-[20px] leading-none mt-0.5" aria-hidden>{p.emoji}</span>
+            <div>
+              <p className="text-[14px] font-semibold text-zinc-900 dark:text-zinc-50 leading-snug">{p.title}</p>
+              <p className="text-[13px] text-zinc-600 dark:text-zinc-300 leading-snug mt-0.5">{p.text}</p>
+            </div>
+          </div>
+        ))}
+      </Card>
 
       {/* ── Result ── */}
       {analysis && result && !loading && (

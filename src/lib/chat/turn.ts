@@ -17,6 +17,7 @@ import {
   type Part,
 } from '@google/genai';
 import { DEFAULT_AI_TIMEOUT_MS, GEMINI_MODEL, addUsage, geminiGenerationConfig, readUsage, type ThinkingEffort, type TokenUsage } from '@/lib/ai';
+import { FOOD_GROUPS, normalizeQuality, type FoodQuality } from '@/lib/food-quality';
 import { HISTORY_DECLARATION, HISTORY_TOOL_NAME } from '@/lib/chat/history';
 
 export const MEAL_TYPES = ['breakfast', 'morning_snack', 'lunch', 'afternoon_snack', 'dinner', 'supper', 'pre_workout', 'post_workout', 'other'];
@@ -48,6 +49,13 @@ export const LOG_FOOD_DECLARATION = {
       protein: { type: Type.NUMBER, description: 'Proteína em gramas' },
       carbs: { type: Type.NUMBER, description: 'Carboidratos em gramas' },
       fat: { type: Type.NUMBER, description: 'Gordura em gramas' },
+      fiber: { type: Type.NUMBER, description: 'Fibras em gramas' },
+      food_group: {
+        type: Type.STRING,
+        enum: [...FOOD_GROUPS],
+        description: 'Grupo principal do alimento (mixed para prato composto)',
+      },
+      ultra_processed: { type: Type.BOOLEAN, description: 'true só para ultraprocessados (NOVA 4)' },
       meal_type: {
         type: Type.STRING,
         enum: MEAL_TYPES,
@@ -73,14 +81,16 @@ const LOG_FOOD_ALIASES: Record<string, string> = {
 
 export const FOOD_COACHING_RULES = `INSTRUÇÕES:
 1. Quando o usuário mencionar que comeu algo, use a função log_food para registrar.
-2. Estime calorias e macros com MÁXIMO CONSERVADORISMO (referências TACO):
-   - NUNCA assuma 100g para porções vagas — prefira sempre subestimar
-   - "um pedaço" = 20-35g | "um pouco" = 5-15g | "uma colher" = 10-15g (sopa) ou 5g (chá)
-   - Proteína PRATO PRINCIPAL: 80-120g | RECHEIO (tapioca, crepioca, wrap): 40-60g
-   - Condimentos (maionese, requeijão, manteiga): 5-10g (1 col. chá), NÃO 1 col. sopa
+2. Estime calorias e macros pelo valor MAIS PROVÁVEL (referências TACO), sem puxar para menos nem para mais:
+   - Use a porção brasileira típica; não assuma 100g para porções vagas
+   - Comida refogada, grelhada com óleo ou de restaurante: some a gordura de preparo (caseiro ≈ 40 kcal, restaurante ≈ 90 kcal)
+   - Se óleo, molho ou porção puderem mudar muito o total, registre a estimativa e faça UMA pergunta curta sobre isso
+   - "um pedaço" = 30-40g (salgado, mandioca), 80-100g (carne) | "uma colher" = 15g (sopa) ou 5g (chá)
+   - Proteína PRATO PRINCIPAL: 100-150g | RECHEIO (tapioca, crepioca, wrap): 40-60g
+   - Condimentos (maionese, requeijão, manteiga): 10-15g
    - Frango cozido: 159 kcal/100g | Ovo (1 un ≈ 50g): 74 kcal | Arroz cozido: 128 kcal/100g
-   - Mandioca frita (1 pedaço ≈ 30g): 62 kcal | Batata frita: 180 kcal/100g (porção: 60-80g)
-   - Pão francês (1 un ≈ 50g): 135 kcal | Maionese (5g): 33 kcal | Mussarela (25g): 66 kcal
+   - Mandioca frita (1 pedaço ≈ 30g): 62 kcal | Batata frita: 180 kcal/100g (porção: 100-150g)
+   - Pão francês (1 un ≈ 50g): 135 kcal | Maionese (12g): 79 kcal | Mussarela (25g): 66 kcal
    - Pastel pequeno (1 un ≈ 70g): 225 kcal | Amendoim (1 punhado ≈ 20g): 118 kcal
 3. Ao registrar, confirme o alimento e as kcal em uma linha; comente o dia só se houver algo útil a dizer (ex.: proteína ainda baixa à noite), sem repetir o que já disse antes.
 4. Responda sempre em português do Brasil.
@@ -153,7 +163,7 @@ export function normalizeLogFoodArgs(raw: Record<string, unknown>): { args: Reco
   return { args, unknown };
 }
 
-export interface FoodLogRow {
+export interface FoodLogRow extends FoodQuality {
   user_id: string;
   food_name: string;
   meal_type: string;
@@ -414,6 +424,7 @@ async function runLogFood(input: TurnInput, deps: TurnDeps, raw: Record<string, 
         protein: optionalNumber(args.protein),
         carbs: optionalNumber(args.carbs),
         fat: optionalNumber(args.fat),
+        ...normalizeQuality(args),
         log_date: input.logDate,
       });
     } catch (e) {

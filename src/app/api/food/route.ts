@@ -1,11 +1,11 @@
 import { NextResponse } from 'next/server';
 import { auth } from '@/auth';
-import { insertInto, sql, updateWhere } from '@/lib/db';
+import { sql } from '@/lib/db';
+import { insertFoodLogs, updateFoodLog } from '@/lib/food-log';
+import { normalizeQuality } from '@/lib/food-quality';
 import { brazilToday } from '@/lib/timezone';
 import { detectBeverage } from '@/lib/beverages';
 import { normalizeExerciseSource } from '@/lib/calculations';
-
-const FOOD_FIELDS = 'id, food_name, meal_type, calories, protein, carbs, fat, hydration_ml, hydration_source, hydration_confidence, exercise_source, created_at';
 
 function resolveHydration(
   foodName: string,
@@ -40,6 +40,7 @@ export async function POST(req: Request) {
   const {
     food_name, meal_type, calories, protein, carbs, fat, log_date,
     hydration_ml, hydration_source, hydration_confidence, exercise_source,
+    ...rest
   } = await req.json();
   const date = log_date ?? brazilToday();
 
@@ -56,10 +57,11 @@ export async function POST(req: Request) {
     log_date: date,
     // Only workouts (negative calories) carry the source of the burn.
     exercise_source: Number(calories) < 0 ? normalizeExerciseSource(exercise_source) : null,
+    ...normalizeQuality(rest),
   };
 
   try {
-    const [row] = await insertInto('food_logs', { ...baseInsert, ...hydration }, { returning: FOOD_FIELDS });
+    const [row] = await insertFoodLogs([{ ...baseInsert, ...hydration }]);
     return NextResponse.json({ ...row, user_id: session.user.id });
   } catch (err) {
     return NextResponse.json({ error: err instanceof Error ? err.message : String(err) }, { status: 500 });
@@ -72,7 +74,7 @@ export async function PATCH(req: Request) {
 
   const {
     id, meal_type, food_name, calories, protein, carbs, fat,
-    hydration_ml, hydration_source, hydration_confidence,
+    hydration_ml, hydration_source, hydration_confidence, ...rest
   } = await req.json();
   if (!id) return NextResponse.json({ error: 'Missing id' }, { status: 400 });
 
@@ -86,14 +88,11 @@ export async function PATCH(req: Request) {
     fat: fat ?? null,
   };
   if (meal_type) baseUpdate.meal_type = meal_type;
+  // Only sent after a new analysis; otherwise the saved values stay.
+  if ('fiber' in rest || 'food_group' in rest) Object.assign(baseUpdate, normalizeQuality(rest));
 
   try {
-    const [row] = await updateWhere(
-      'food_logs',
-      { ...baseUpdate, ...hydration },
-      { id, user_id: session.user.id },
-      { returning: FOOD_FIELDS },
-    );
+    const row = await updateFoodLog(id, session.user.id, { ...baseUpdate, ...hydration });
     if (!row) return NextResponse.json({ error: 'Registro não encontrado' }, { status: 404 });
     return NextResponse.json({ ...row, user_id: session.user.id });
   } catch (err) {

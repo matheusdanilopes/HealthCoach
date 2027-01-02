@@ -1,3 +1,5 @@
+import type { FoodGroup } from '@/lib/food-quality';
+
 export interface Profile {
   id: string;
   full_name: string | null;
@@ -18,6 +20,9 @@ export interface Profile {
   exercise_credit_measured?: number | null;
   // Shows up in the ranking between users (opt-in).
   ranking_opt_in?: boolean;
+  // Goal weight (kg) and the user's own reason for it, both optional.
+  target_weight?: number | null;
+  motivation?: string | null;
 }
 
 export interface FoodLog {
@@ -35,6 +40,10 @@ export interface FoodLog {
   hydration_confidence: 'high' | 'medium' | 'low' | null;
   // Workouts only (negative calories): where the burn came from. NULL = estimated.
   exercise_source?: 'measured' | 'estimated' | null;
+  // Quality (NULL = unknown: old and manual entries).
+  fiber?: number | null;
+  food_group?: FoodGroup | null;
+  ultra_processed?: boolean | null;
 }
 
 export interface WaterLog {
